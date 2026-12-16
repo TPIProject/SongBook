@@ -146,6 +146,8 @@ it like this:
   `−` / `+` change the speed (1–10, remembered per song) and the screen stays
   on. Works for PDFs and pictures too.
 - **Text size**: `A−` / `A+`.
+- **Theme**: the button at the top right switches between Auto (follows the
+  phone), Light and Dark.
 - **Setlists**: the *Setlists* tab on the library screen. Make a setlist, add
   songs, order them with ↑ ↓, then **Start**. The bar at the top moves to the
   previous or next song (arrow keys and Bluetooth page-turner pedals that send

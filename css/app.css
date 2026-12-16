@@ -12,8 +12,23 @@
   color-scheme: dark;
 }
 
+/* Light theme: when chosen in the app, or when the phone is in light mode and
+   the app is left on Auto. */
+:root[data-theme="light"] {
+  --bg: #fbfaf7;
+  --panel: #ffffff;
+  --text: #1d1d1f;
+  --muted: #666a73;
+  --chord: #b0470e;
+  --accent: #1f5fc4;
+  --line: #dddbd5;
+  --bar-line: #8a8d96;
+  --danger: #c0392b;
+  --tab-bg: #f1efe9;
+  color-scheme: light;
+}
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     --bg: #fbfaf7;
     --panel: #ffffff;
     --text: #1d1d1f;
@@ -462,3 +477,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.5); }
 .pick { display: flex; align-items: center; gap: 12px; padding: 10px 4px; cursor: pointer; }
 .pick input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+/* Theme switch in the top bar */
+.topbar h1 { flex: 1; }
+.theme-btn { font-size: 20px; padding: 4px 10px; min-width: 44px; }

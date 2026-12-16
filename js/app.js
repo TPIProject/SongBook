@@ -22,12 +22,37 @@ const SAMPLES = ['samples/morning-road.txt', 'samples/waltz-in-bars.txt'];
 
 // Viewer settings, remembered on this device.
 const settings = Object.assign(
-  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', lastExportAt: 0 },
+  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', lastExportAt: 0, theme: 'auto' },
   JSON.parse(localStorage.getItem('songbook.settings') || '{}')
 );
 function saveSettings() {
   localStorage.setItem('songbook.settings', JSON.stringify(settings));
 }
+
+// ---------- Theme: Auto (follows the phone), Light or Dark ----------
+
+const THEMES = { auto: ['◐', 'Theme: Auto (follows the phone)'], light: ['☀', 'Theme: Light'], dark: ['☾', 'Theme: Dark'] };
+const themeBtn = $('#theme');
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const t = THEMES[settings.theme] ? settings.theme : 'auto';
+  if (t === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  themeBtn.textContent = THEMES[t][0];
+  themeBtn.title = THEMES[t][1];
+  themeBtn.setAttribute('aria-label', THEMES[t][1] + '. Tap to change.');
+  const light = t === 'light' || (t === 'auto' && lightQuery.matches);
+  document.querySelector('meta[name="theme-color"]').content = light ? '#fbfaf7' : '#1b1d22';
+}
+themeBtn.onclick = () => {
+  const order = ['auto', 'light', 'dark'];
+  settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
+  saveSettings();
+  applyTheme();
+  toast(THEMES[settings.theme][1]);
+};
+lightQuery.addEventListener('change', applyTheme);
+applyTheme();
 
 // Things the current screen must undo when you leave it (auto-scroll, viewers).
 let cleanups = [];
