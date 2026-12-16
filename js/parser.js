@@ -63,7 +63,7 @@ export function isChordLine(line) {
   return musical > 0;
 }
 
-function sectionLabel(line) {
+export function sectionLabel(line) {
   const t = line.trim();
   let m = /^\[([^\]]+)\]$/.exec(t);
   if (m && !isChordToken(m[1])) return m[1].trim();
@@ -72,14 +72,14 @@ function sectionLabel(line) {
   return null;
 }
 
-function metaLine(line) {
+export function metaLine(line) {
   const m = /^\s*([a-z][a-z ]{0,15}?)\s*:\s*(.+?)\s*$/i.exec(line);
   if (!m) return null;
   const key = META_KEYS[m[1].toLowerCase()];
   return key ? { key, value: m[2] } : null;
 }
 
-function directive(line) {
+export function directive(line) {
   const m = /^\s*\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}\s*$/i.exec(line);
   if (!m) return null;
   return { name: m[1].toLowerCase(), value: (m[2] || '').trim() };
@@ -252,17 +252,69 @@ function expandTabs(line, width = 4) {
   return out;
 }
 
+/** Song text as lines: no BOM, \n line ends, tabs expanded, no trailing spaces. */
+export function normalizeLines(text) {
+  return String(text ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => expandTabs(l).replace(/\s+$/, ''));
+}
+
+/**
+ * What each line of a song is, read the same way parseSong reads it. Used by
+ * the editor. kinds[i] is one of: header, blank, section, chords, lyric, tab,
+ * time, directive. chordFor maps a lyric line to the chord line above it.
+ */
+export function classifyLines(text) {
+  const lines = normalizeLines(text);
+  const kinds = new Array(lines.length).fill('lyric');
+  const chordFor = new Map();
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    const d = directive(l);
+    if (!l.trim() || metaLine(l) || (d && META_KEYS[d.name] && d.value)) { kinds[i++] = 'header'; continue; }
+    break;
+  }
+  let inTab = false;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    const d = directive(line);
+    if (d && ['start_of_tab', 'sot', 'end_of_tab', 'eot'].includes(d.name)) {
+      inTab = d.name === 'start_of_tab' || d.name === 'sot';
+      kinds[i] = 'tab';
+      continue;
+    }
+    if (inTab || isTabLine(line)) { kinds[i] = 'tab'; continue; }
+    if (!line.trim()) { kinds[i] = 'blank'; continue; }
+    if (d) { kinds[i] = META_KEYS[d.name] === 'time' && isTimeToken(d.value) ? 'time' : 'directive'; continue; }
+    const m = metaLine(line);
+    if (m && m.key === 'time' && isTimeToken(m.value)) { kinds[i] = 'time'; continue; }
+    if (sectionLabel(line)) { kinds[i] = 'section'; continue; }
+    if (isChordLine(line)) {
+      const tokens = line.split(/\s+/).filter(Boolean);
+      const next = lines[i + 1];
+      const nextIsLyric =
+        next != null && next.trim() && !isChordLine(next) && !isTabLine(next) &&
+        !sectionLabel(next) && !directive(next) && !(metaLine(next)?.key === 'time');
+      if (!line.includes('|') && !(nextIsLyric && next.includes('|')) && tokens.length === 1 && isTimeToken(tokens[0])) { kinds[i] = 'time'; continue; }
+      kinds[i] = 'chords';
+      if (nextIsLyric) { kinds[i + 1] = 'lyric'; chordFor.set(i + 1, i); i++; }
+      continue;
+    }
+    kinds[i] = 'lyric';
+  }
+  return { lines, kinds, chordFor };
+}
+
 /**
  * Parses song text.
  * @param {string} text
  * @returns {{meta: Record<string,string>, items: object[], hasBars: boolean, hasChords: boolean}}
  */
 export function parseSong(text) {
-  const lines = String(text ?? '')
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => expandTabs(l).replace(/\s+$/, ''));
+  const lines = normalizeLines(text);
 
   const meta = {};
   const items = [];

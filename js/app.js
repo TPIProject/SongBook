@@ -11,6 +11,7 @@ import {
 } from './library.js';
 import { transposeSong, stepsLabel, clampSteps } from './music.js';
 import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
+import { showEditor } from './editor.js';
 
 const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
@@ -22,7 +23,7 @@ const SAMPLES = ['samples/morning-road.txt', 'samples/waltz-in-bars.txt'];
 
 // Viewer settings, remembered on this device.
 const settings = Object.assign(
-  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', lastExportAt: 0, theme: 'auto' },
+  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', lastExportAt: 0, theme: 'auto', editor: {} },
   JSON.parse(localStorage.getItem('songbook.settings') || '{}')
 );
 function saveSettings() {
@@ -234,7 +235,7 @@ async function showList() {
   const importBtn = el('button', 'primary', 'Import files');
   importBtn.title = 'Text songs, Guitar Pro files, PDFs or pictures';
   importBtn.onclick = () => fileInput.click();
-  actions.append(importBtn);
+  actions.append(importBtn, button('New song', () => { location.hash = '#/new'; }));
   view.append(actions);
 
   if (!songs.length) {
@@ -887,6 +888,7 @@ async function showSong(id, setCtx = null) {
   }
 
   tools.append(el('span', 'spacer'));
+  tools.append(button('Edit', () => { location.hash = '#/edit/' + song.id; }));
   tools.append(button('Delete', async () => {
     const extra = files.length ? ' and its ' + plural(files.length, 'attachment', 'attachments') : '';
     if (!confirm(`Delete "${song.title}"${extra} from this device?`)) return;
@@ -921,6 +923,54 @@ async function showSetSong(setId, index) {
   if (!set.songIds.length) { location.hash = '#/set/' + set.id; return; }
   index = Math.max(0, Math.min(set.songIds.length - 1, index));
   await showSong(set.songIds[index], { set, index, songsById });
+}
+
+// ---------- Editor ----------
+
+// Asked before leaving a screen with unsaved changes. Returns true to leave.
+let leaveGuard = null;
+
+async function showEdit(id) {
+  const isNew = id == null;
+  const song = isNew
+    ? { id: newId(), title: '', artist: '', tags: [], text: '', fileName: '', importedAt: Date.now() }
+    : await getSong(id);
+  if (!song) { location.hash = '#/'; return; }
+  document.body.dataset.screen = 'edit';
+  setHeader({ title: isNew ? 'New song' : 'Edit: ' + song.title, back: true });
+  const fromApp = !!prevHash;
+  const close = () => {
+    leaveGuard = null;
+    if (isNew) location.hash = '#/';
+    else if (fromApp) history.back();
+    else location.replace('#/song/' + song.id);
+  };
+  const ed = showEditor(view, {
+    song,
+    isNew,
+    modal,
+    toast,
+    prefs: settings.editor,
+    onSave: async (text) => {
+      saveSettings();
+      if (isNew && !text.trim()) { toast('Nothing to save yet'); return; }
+      const info = songInfo(text, song.fileName || '');
+      const tags = [...(song.tags || [])];
+      for (const t of info.tags) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+      const next = { ...song, title: info.title, artist: info.artist, tags, text, updatedAt: Date.now() };
+      await putSong(next);
+      if (isNew) askPersistent();
+      leaveGuard = null;
+      toast(isNew ? 'Song added' : 'Saved');
+      if (isNew) location.replace('#/song/' + song.id);
+      else close();
+    },
+  });
+  leaveGuard = () => !ed.isDirty() || confirm('Leave without saving your changes?');
+  const onUnload = (e) => { if (ed.isDirty()) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', onUnload);
+  onLeave(() => { window.removeEventListener('beforeunload', onUnload); saveSettings(); });
+  window.scrollTo(0, 0);
 }
 
 // ---------- Attachment viewer ----------
@@ -985,8 +1035,18 @@ async function showFile(id) {
 // ---------- Routing ----------
 
 let lastHash = '';
+let prevHash = '';
 async function route() {
   const hash = location.hash || '#/';
+  if (leaveGuard && hash !== lastHash) {
+    if (!leaveGuard()) {
+      // Stay: put the editor's address back.
+      history.pushState(null, '', lastHash);
+      return;
+    }
+    leaveGuard = null;
+  }
+  prevHash = lastHash;
   if (document.body.dataset.screen === 'list' && lastHash !== hash && /^#\/(song|set\/[^/]+\/)/.test(hash)) {
     listState.scroll = window.scrollY;
   }
@@ -999,6 +1059,8 @@ async function route() {
   else if ((m = /^\/set\/([^/]+)$/.exec(path))) await showSetlist(decodeURIComponent(m[1]));
   else if (path === '/sets') await showSetlists();
   else if ((m = /^\/file\/(.+)$/.exec(path))) await showFile(decodeURIComponent(m[1]));
+  else if ((m = /^\/edit\/(.+)$/.exec(path))) await showEdit(decodeURIComponent(m[1]));
+  else if (path === '/new') await showEdit(null);
   else await showList();
 }
 
