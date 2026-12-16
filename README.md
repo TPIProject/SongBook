@@ -155,6 +155,26 @@ it like this:
 - The library **export** now includes attachments and setlists (backup
   format version 2). Older backups still import.
 
+## Editing in the app (step 4)
+
+- **New song** on the library screen, **Edit** on a song's page.
+- **Text** tab: boxes for title, artist, key, time, tempo and capo, and the
+  song text below in a fixed-width font so chords line up. Buttons insert a
+  section label, a bar line `|`, a time change or a tab block.
+- **Chords & bars** tab, for lyrics you already have:
+  - **Chords**: tap a word to put a chord over it (or change or remove one).
+    Pick from the chords already in the song, build one (root, ♯/♭, kind) or
+    type it. For a chord in the middle of a word, pick the letter it starts on.
+  - **Bars**: tap the box between two words to add a bar line, tap a bar line
+    to remove it. ⏱ at the start of a line adds a time signature change from
+    that line on; tap a *Time* chip to change or remove one.
+  - ↶ undoes the last tap.
+- Everything is written back into the plain text (chord line above the lyric
+  line, `|` in the lyrics, `{time: 3/4}` lines), so songs still export and
+  import as ordinary text. Lines with bars written on the chord line are
+  rewritten with the bars in the lyrics when you tap them.
+- Leaving with unsaved changes asks first.
+
 ## Running it
 
 ```
@@ -172,6 +192,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `js/render.js` – draws a parsed song
 - `js/store.js` – on-device storage (IndexedDB)
 - `js/app.js` – screens, import, setlists, settings
+- `js/edit.js` – editing on the song text (tested in Node); `js/editor.js` – the editor screen
 - `js/library.js` – search, tags, export/import (tested in Node)
 - `js/music.js` – transposing (tested in Node)
 - `js/autoscroll.js`, `js/viewers.js` – auto-scroll and the attachment viewers
