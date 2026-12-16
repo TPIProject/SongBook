@@ -129,6 +129,30 @@ it like this:
 {end_of_tab}
 ```
 
+## Attachments and musician tools (step 3)
+
+- **Attachments**: on a song's page tap **+ Attach file** to add Guitar Pro
+  files (`.gp`, `.gp3`–`.gp7`, `.gpx`, MusicXML), PDFs or pictures. Tap an
+  attachment to open it. Guitar Pro files can also be imported on their own
+  from the library (**Import files**): a song named after the file is made
+  (`Artist - Title.gp5` fills in both).
+- **Guitar Pro viewer** (alphaTab): tab only or **Notes** + tab, track choice,
+  zoom, **Play** with a moving cursor, speed 50–125 % and **Loop**.
+- **PDF viewer** (pdf.js): pages fitted to the screen width, zoom.
+- **Transpose**: `−` / `+` next to *Transpose* on the song page. Chords, bass
+  notes and the key change; sharps or flats follow the new key. Tap the
+  middle button to go back to the original key. Remembered per song.
+- **Auto-scroll**: the round ▶ button at the bottom right. While it runs,
+  `−` / `+` change the speed (1–10, remembered per song) and the screen stays
+  on. Works for PDFs and pictures too.
+- **Text size**: `A−` / `A+`.
+- **Setlists**: the *Setlists* tab on the library screen. Make a setlist, add
+  songs, order them with ↑ ↓, then **Start**. The bar at the top moves to the
+  previous or next song (arrow keys and Bluetooth page-turner pedals that send
+  arrow keys work too). **+ Setlist** on a song's page adds it to one.
+- The library **export** now includes attachments and setlists (backup
+  format version 2). Older backups still import.
+
 ## Running it
 
 ```
@@ -145,6 +169,11 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `js/parser.js` – reads the song text format (no DOM, tested in Node)
 - `js/render.js` – draws a parsed song
 - `js/store.js` – on-device storage (IndexedDB)
-- `js/app.js` – screens, import, settings
+- `js/app.js` – screens, import, setlists, settings
+- `js/library.js` – search, tags, export/import (tested in Node)
+- `js/music.js` – transposing (tested in Node)
+- `js/autoscroll.js`, `js/viewers.js` – auto-scroll and the attachment viewers
+- `vendor/` – alphaTab (MPL-2.0, with the Bravura font and Sonivox sound
+  font) and pdf.js (Apache-2.0), loaded only when an attachment is opened
 - `sw.js`, `manifest.webmanifest`, `icons/` – install and offline support
 - `samples/` – example songs

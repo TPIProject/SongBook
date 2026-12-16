@@ -22,7 +22,11 @@
       "title": "title",
       "text": "text",
       "files": [
-        { "name": "songs", "accept": ["text/plain", ".txt", ".text", ".crd", ".cho", ".chopro", ".pro"] }
+        { "name": "songs", "accept": [
+          "text/plain", ".txt", ".text", ".crd", ".cho", ".chopro", ".pro",
+          "application/pdf", ".pdf",
+          "application/x-guitar-pro", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".gp7"
+        ] }
       ]
     }
   }

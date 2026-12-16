@@ -4,7 +4,7 @@
 import { parseSong } from './parser.js';
 
 export const EXPORT_FORMAT = 'songbook-library';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2; // 2 adds attachments and setlists
 
 // Lower case, no accents, ё -> е, so "Ёлка" finds "елка" and "Café" finds "cafe".
 export function normalize(s) {
@@ -150,20 +150,71 @@ export function removeTag(song, tag) {
 
 // ---------- Export / import ----------
 
-const SONG_FIELDS = ['id', 'title', 'artist', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt'];
+const SONG_FIELDS = [
+  'id', 'title', 'artist', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt', 'transpose', 'scrollSpeed',
+];
+const FILE_FIELDS = ['id', 'songId', 'name', 'type', 'kind', 'size', 'addedAt', 'data'];
+const SET_FIELDS = ['id', 'name', 'songIds', 'createdAt', 'updatedAt'];
 
-export function buildExport(songs, now = Date.now()) {
+function pick(obj, fields) {
+  const o = {};
+  for (const k of fields) if (obj[k] !== undefined) o[k] = obj[k];
+  return o;
+}
+
+/**
+ * The whole library as one JSON-ready object.
+ * @param files attachments with their content as base64 in `data`
+ */
+export function buildExport(songs, { files = [], setlists = [] } = {}, now = Date.now()) {
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAt: new Date(now).toISOString(),
     count: songs.length,
-    songs: songs.map((s) => {
-      const o = {};
-      for (const k of SONG_FIELDS) if (s[k] !== undefined) o[k] = s[k];
-      return o;
-    }),
+    songs: songs.map((s) => pick(s, SONG_FIELDS)),
+    setlists: setlists.map((s) => pick(s, SET_FIELDS)),
+    files: files.map((f) => pick(f, FILE_FIELDS)),
   };
+}
+
+// ---------- Attachments ----------
+
+const GP_EXT = /\.(gp|gp3|gp4|gp5|gpx|gp7|musicxml|mxl)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+
+/** What kind of attachment a file is: 'gp', 'pdf', 'image', or null if not supported. */
+export function fileKind(name, type = '') {
+  if (GP_EXT.test(name)) return 'gp';
+  if (/\.pdf$/i.test(name) || type === 'application/pdf') return 'pdf';
+  if (IMAGE_EXT.test(name) || /^image\//.test(type)) return 'image';
+  return null;
+}
+
+/** A song title from a file name: "Artist - Song Title.gp5" -> {title, artist}. */
+export function titleFromFileName(name) {
+  const base = String(name || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(base);
+  if (m) return { artist: m[1].trim(), title: m[2].trim() };
+  return { artist: '', title: base || 'Untitled' };
+}
+
+export function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+// ---------- Setlists ----------
+
+/** Moves the item at index `from` by `by` places (−1 up, +1 down). */
+export function moveItem(list, from, by) {
+  const to = from + by;
+  if (to < 0 || to >= list.length) return list;
+  const out = [...list];
+  const [x] = out.splice(from, 1);
+  out.splice(to, 0, x);
+  return out;
 }
 
 export function exportFileName(now = new Date()) {
@@ -197,21 +248,86 @@ export function parseExport(text) {
       fileName: typeof s.fileName === 'string' ? s.fileName : '',
       importedAt: Number(s.importedAt) || Date.now(),
       ...(Number(s.updatedAt) ? { updatedAt: Number(s.updatedAt) } : {}),
+      ...(Number.isInteger(s.transpose) && s.transpose ? { transpose: s.transpose } : {}),
+      ...(Number(s.scrollSpeed) ? { scrollSpeed: Number(s.scrollSpeed) } : {}),
     });
   }
-  return { songs, exportedAt: data.exportedAt || null };
+  const setlists = [];
+  for (const x of Array.isArray(data.setlists) ? data.setlists : []) {
+    if (!x || typeof x.id !== 'string' || !x.id || !Array.isArray(x.songIds)) continue;
+    setlists.push({
+      id: x.id,
+      name: typeof x.name === 'string' && x.name.trim() ? x.name : 'Setlist',
+      songIds: x.songIds.filter((v) => typeof v === 'string'),
+      createdAt: Number(x.createdAt) || Date.now(),
+      updatedAt: Number(x.updatedAt) || Number(x.createdAt) || Date.now(),
+    });
+  }
+  const files = [];
+  for (const f of Array.isArray(data.files) ? data.files : []) {
+    if (!f || typeof f.id !== 'string' || typeof f.songId !== 'string' || typeof f.data !== 'string') continue;
+    const name = typeof f.name === 'string' && f.name ? f.name : 'Attachment';
+    const kind = fileKind(name, f.type) || (['gp', 'pdf', 'image'].includes(f.kind) ? f.kind : null);
+    if (!kind) continue;
+    files.push({
+      id: f.id,
+      songId: f.songId,
+      name,
+      type: typeof f.type === 'string' ? f.type : '',
+      kind,
+      size: Number(f.size) || 0,
+      addedAt: Number(f.addedAt) || Date.now(),
+      data: f.data,
+    });
+  }
+  return { songs, setlists, files, exportedAt: data.exportedAt || null };
 }
 
 /**
  * Decides what a backup adds to the library. Nothing is deleted.
  * - A song not on the device is added.
  * - The same song (same id) is replaced only if the backup's copy is newer.
- * - A song whose text is already on the device under another id is skipped.
- * @returns {{toSave: object[], added: number, updated: number, unchanged: number}}
+ * - A song whose text is already on the device under another id is skipped,
+ *   and its attachments and setlist places go to the song already here.
+ * - Attachments not on the device are added (same id, or same song + name + size, is skipped).
+ * - Setlists: new ones are added, the same one (same id) is replaced if newer.
+ * @returns {{toSave, added, updated, unchanged, filesToSave, setlistsToSave, filesAdded, setlistsAdded, setlistsUpdated}}
  */
-export function planImport(existing, incoming) {
+export function planImport(existing, incoming, { files = [], setlists = [], existingFiles = [], existingSetlists = [] } = {}) {
+  const plan = planSongs(existing, incoming);
+  const mapId = (id) => plan.idMap.get(id) || id;
+
+  const fileIds = new Set(existingFiles.map((f) => f.id));
+  const fileSigs = new Set(existingFiles.map((f) => f.songId + '\u0000' + f.name + '\u0000' + f.size));
+  const filesToSave = [];
+  for (const f of files) {
+    const g = { ...f, songId: mapId(f.songId) };
+    const sig = g.songId + '\u0000' + g.name + '\u0000' + g.size;
+    if (fileIds.has(g.id) || fileSigs.has(sig)) continue;
+    fileIds.add(g.id);
+    fileSigs.add(sig);
+    filesToSave.push(g);
+  }
+
+  const setsById = new Map(existingSetlists.map((x) => [x.id, x]));
+  const setlistsToSave = [];
+  let setlistsAdded = 0;
+  let setlistsUpdated = 0;
+  for (const x of setlists) {
+    const y = { ...x, songIds: [...new Set(x.songIds.map(mapId))] };
+    const cur = setsById.get(y.id);
+    if (!cur) { setlistsToSave.push(y); setlistsAdded++; continue; }
+    const same = cur.name === y.name && JSON.stringify(cur.songIds) === JSON.stringify(y.songIds);
+    if (!same && (y.updatedAt || 0) > (cur.updatedAt || 0)) { setlistsToSave.push(y); setlistsUpdated++; }
+  }
+  return { ...plan, filesToSave, filesAdded: filesToSave.length, setlistsToSave, setlistsAdded, setlistsUpdated };
+}
+
+function planSongs(existing, incoming) {
   const byId = new Map(existing.map((s) => [s.id, s]));
-  const texts = new Set(existing.map((s) => s.text.trim()));
+  // Text -> id of the song with that text, to spot the same song under another id.
+  const texts = new Map(existing.filter((s) => s.text.trim()).map((s) => [s.text.trim(), s.id]));
+  const idMap = new Map();
   const toSave = [];
   let added = 0;
   let updated = 0;
@@ -228,11 +344,12 @@ export function planImport(existing, incoming) {
       else unchanged++;
       continue;
     }
-    if (texts.has(s.text.trim())) { unchanged++; continue; }
-    texts.add(s.text.trim());
+    const key = s.text.trim();
+    if (key && texts.has(key)) { idMap.set(s.id, texts.get(key)); unchanged++; continue; }
+    if (key) texts.set(key, s.id);
     byId.set(s.id, s);
     toSave.push(s);
     added++;
   }
-  return { toSave, added, updated, unchanged };
+  return { toSave, added, updated, unchanged, idMap };
 }
