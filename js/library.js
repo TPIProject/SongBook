@@ -1,0 +1,238 @@
+// Library logic: search, tags, export and import of the whole library.
+// No DOM or IndexedDB here, so it runs in Node for tests.
+
+import { parseSong } from './parser.js';
+
+export const EXPORT_FORMAT = 'songbook-library';
+export const EXPORT_VERSION = 1;
+
+// Lower case, no accents, ё -> е, so "Ёлка" finds "елка" and "Café" finds "cafe".
+export function normalize(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[’'`´]/g, "'")
+    .replace(/\s+/g, ' ');
+}
+
+// The words of a song without chords, tabs or headers.
+export function lyricsText(text) {
+  const { items } = parseSong(text);
+  const out = [];
+  for (const it of items) {
+    if (it.type === 'line' && it.lyric) out.push(it.lyric.replace(/\|/g, ' '));
+    else if (it.type === 'bars' && it.withLyrics) out.push(it.bars.map((b) => b.lyric).join(' '));
+    else if (it.type === 'comment' && it.text) out.push(it.text);
+  }
+  return out.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+}
+
+// Search data for one song, computed once and reused while typing.
+const indexCache = new Map();
+export function songIndex(song) {
+  const stamp = song.updatedAt || song.importedAt || 0;
+  const hit = indexCache.get(song.id);
+  if (hit && hit.stamp === stamp && hit.text === song.text) return hit;
+  const lyrics = lyricsText(song.text);
+  const entry = {
+    stamp,
+    text: song.text,
+    title: normalize(song.title),
+    artist: normalize(song.artist),
+    tags: normalize((song.tags || []).join(' ')),
+    lyrics,
+    lyricsNorm: normalize(lyrics),
+  };
+  indexCache.set(song.id, entry);
+  return entry;
+}
+
+function snippet(lyrics, lyricsNorm, word) {
+  // normalize() keeps one character per character for almost all text, so
+  // the position found in the normalized lyrics fits the original too. If
+  // the lengths differ, fall back to the normalized text.
+  const source = lyrics.length === lyricsNorm.length ? lyrics : lyricsNorm;
+  const at = lyricsNorm.indexOf(word);
+  if (at < 0) return null;
+  const lineStart = source.lastIndexOf('\n', at) + 1;
+  let lineEnd = source.indexOf('\n', at);
+  if (lineEnd < 0) lineEnd = source.length;
+  let start = lineStart;
+  let end = lineEnd;
+  // Long lines: keep about 70 characters around the match.
+  if (end - start > 80) {
+    start = Math.max(lineStart, at - 30);
+    end = Math.min(lineEnd, at + word.length + 40);
+  }
+  return {
+    before: (start > lineStart ? '…' : '') + source.slice(start, at),
+    match: source.slice(at, at + word.length),
+    after: source.slice(at + word.length, end) + (end < lineEnd ? '…' : ''),
+  };
+}
+
+export function sortSongs(songs, by = 'title') {
+  const cmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
+  const list = [...songs];
+  if (by === 'artist') list.sort((a, b) => cmp(a.artist || '￿', b.artist || '￿') || cmp(a.title, b.title));
+  else if (by === 'recent') list.sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
+  else list.sort((a, b) => cmp(a.title, b.title));
+  return list;
+}
+
+/**
+ * Finds songs matching every word of the query in the title, artist, tags or
+ * lyrics. Title matches come first, then artist, then lyrics.
+ * @returns {{song: object, where: 'all'|'title'|'artist'|'tags'|'lyrics', snippet: object|null}[]}
+ */
+export function searchSongs(songs, query, { tag = null, sort = 'title' } = {}) {
+  const tagNorm = tag ? normalize(tag) : null;
+  let pool = songs;
+  if (tagNorm) pool = pool.filter((s) => (s.tags || []).some((t) => normalize(t) === tagNorm));
+  const q = normalize(query).trim();
+  if (!q) return sortSongs(pool, sort).map((song) => ({ song, where: 'all', snippet: null }));
+
+  const words = q.split(' ').filter(Boolean);
+  const results = [];
+  for (const song of pool) {
+    const ix = songIndex(song);
+    const head = ix.title + ' ' + ix.artist + ' ' + ix.tags;
+    // The whole phrase in the lyrics, or every word somewhere.
+    const phraseInLyrics = words.length > 1 && ix.lyricsNorm.includes(q);
+    if (!phraseInLyrics && !words.every((w) => head.includes(w) || ix.lyricsNorm.includes(w))) continue;
+
+    let where;
+    let rank;
+    if (ix.title.includes(q)) { where = 'title'; rank = ix.title.startsWith(q) ? 0 : 1; }
+    else if (words.every((w) => ix.title.includes(w))) { where = 'title'; rank = 2; }
+    else if (ix.artist.includes(q) || words.every((w) => (ix.title + ' ' + ix.artist).includes(w))) { where = 'artist'; rank = 3; }
+    else if (words.every((w) => head.includes(w))) { where = 'tags'; rank = 4; }
+    else { where = 'lyrics'; rank = phraseInLyrics ? 5 : 6; }
+
+    let snip = null;
+    if (where === 'lyrics') {
+      const lyricWord = phraseInLyrics ? q : words.find((w) => !head.includes(w)) || words[0];
+      snip = snippet(ix.lyrics, ix.lyricsNorm, lyricWord);
+    }
+    results.push({ song, where, snippet: snip, rank });
+  }
+  const order = new Map(sortSongs(results.map((r) => r.song), sort).map((s, i) => [s.id, i]));
+  results.sort((a, b) => a.rank - b.rank || order.get(a.song.id) - order.get(b.song.id));
+  return results.map(({ rank, ...r }) => r);
+}
+
+// All tags in the library with how many songs carry each, A to Z.
+export function allTags(songs) {
+  const map = new Map();
+  for (const s of songs) {
+    for (const t of s.tags || []) {
+      const key = normalize(t);
+      const e = map.get(key);
+      if (e) e.count++;
+      else map.set(key, { tag: t, count: 1 });
+    }
+  }
+  return [...map.values()].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' }));
+}
+
+export function addTag(song, tag) {
+  const t = String(tag || '').trim().replace(/^#/, '').replace(/\s+/g, ' ');
+  const tags = song.tags || [];
+  if (!t || tags.some((x) => normalize(x) === normalize(t))) return song;
+  return { ...song, tags: [...tags, t] };
+}
+
+export function removeTag(song, tag) {
+  return { ...song, tags: (song.tags || []).filter((x) => normalize(x) !== normalize(tag)) };
+}
+
+// ---------- Export / import ----------
+
+const SONG_FIELDS = ['id', 'title', 'artist', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt'];
+
+export function buildExport(songs, now = Date.now()) {
+  return {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    exportedAt: new Date(now).toISOString(),
+    count: songs.length,
+    songs: songs.map((s) => {
+      const o = {};
+      for (const k of SONG_FIELDS) if (s[k] !== undefined) o[k] = s[k];
+      return o;
+    }),
+  };
+}
+
+export function exportFileName(now = new Date()) {
+  const d = now.toISOString().slice(0, 10);
+  return `songbook-library-${d}.json`;
+}
+
+/** Reads a backup file. Throws an Error with a readable message if it isn't one. */
+export function parseExport(text) {
+  let data;
+  try {
+    data = JSON.parse(String(text).replace(/^﻿/, ''));
+  } catch {
+    throw new Error('This file is not a SongBook backup.');
+  }
+  if (!data || data.format !== EXPORT_FORMAT || !Array.isArray(data.songs)) {
+    throw new Error('This file is not a SongBook backup.');
+  }
+  if (data.version > EXPORT_VERSION) {
+    throw new Error('This backup was made by a newer version of SongBook. Update the app and try again.');
+  }
+  const songs = [];
+  for (const s of data.songs) {
+    if (!s || typeof s.text !== 'string' || typeof s.id !== 'string' || !s.id) continue;
+    songs.push({
+      id: s.id,
+      title: typeof s.title === 'string' && s.title ? s.title : 'Untitled',
+      artist: typeof s.artist === 'string' ? s.artist : '',
+      text: s.text,
+      tags: Array.isArray(s.tags) ? s.tags.filter((t) => typeof t === 'string' && t.trim()) : [],
+      fileName: typeof s.fileName === 'string' ? s.fileName : '',
+      importedAt: Number(s.importedAt) || Date.now(),
+      ...(Number(s.updatedAt) ? { updatedAt: Number(s.updatedAt) } : {}),
+    });
+  }
+  return { songs, exportedAt: data.exportedAt || null };
+}
+
+/**
+ * Decides what a backup adds to the library. Nothing is deleted.
+ * - A song not on the device is added.
+ * - The same song (same id) is replaced only if the backup's copy is newer.
+ * - A song whose text is already on the device under another id is skipped.
+ * @returns {{toSave: object[], added: number, updated: number, unchanged: number}}
+ */
+export function planImport(existing, incoming) {
+  const byId = new Map(existing.map((s) => [s.id, s]));
+  const texts = new Set(existing.map((s) => s.text.trim()));
+  const toSave = [];
+  let added = 0;
+  let updated = 0;
+  let unchanged = 0;
+  for (const s of incoming) {
+    const cur = byId.get(s.id);
+    if (cur) {
+      const curTime = cur.updatedAt || cur.importedAt || 0;
+      const newTime = s.updatedAt || s.importedAt || 0;
+      const same =
+        cur.text === s.text && cur.title === s.title && cur.artist === s.artist &&
+        JSON.stringify(cur.tags || []) === JSON.stringify(s.tags || []);
+      if (!same && newTime > curTime) { toSave.push(s); updated++; }
+      else unchanged++;
+      continue;
+    }
+    if (texts.has(s.text.trim())) { unchanged++; continue; }
+    texts.add(s.text.trim());
+    byId.set(s.id, s);
+    toSave.push(s);
+    added++;
+  }
+  return { toSave, added, updated, unchanged };
+}

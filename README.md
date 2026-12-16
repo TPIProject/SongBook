@@ -21,6 +21,21 @@ No build step and no dependencies: plain HTML, CSS and JavaScript modules.
 - Text size buttons, an **Original text** view, light and dark themes, works
   offline.
 
+## Library (step 2)
+
+- **Search** box on the library screen. It looks in titles, artists, tags and
+  lyrics (chords are left out). Upper/lower case, accents and ё/е don't matter.
+  For a lyrics match the matching line is shown under the song.
+- **Tags**: on a song's page tap **+ Tag** to add one, **×** to remove it. Tap
+  a tag above the library list to show only those songs. A `Tags: rock, slow`
+  line in the file header adds tags on import.
+- **Sort** by title, artist or recently added.
+- **Backup**: **Export library** saves every song (text, tags) to one
+  `songbook-library-YYYY-MM-DD.json` file. **Import backup** reads such a file
+  on this or another device. Nothing is deleted on import: new songs are
+  added, a song that is already there is updated only if the backup's copy is
+  newer, and a song with the same text is not added twice.
+
 ## Song file format
 
 Everything is optional except the lyrics. A minimal file is just chords above
@@ -42,7 +57,7 @@ Carry what I cannot hold
 ```
 
 **Header.** `Title`, `Artist`, `Key`, `Time`, `Tempo` (or `BPM`), `Capo`,
-`Tuning`, `Album`, `Year` lines at the top of the file. Without a title the
+`Tuning`, `Album`, `Year`, `Tags` lines at the top of the file. Without a title the
 file name is used; a file called `Artist - Title.txt` fills in both.
 
 **Sections.** `[Verse 1]`, `[Chorus]`, `[Bridge]`… on their own line, or plain
