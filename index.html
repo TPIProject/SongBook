@@ -12,11 +12,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Apply the chosen theme before the page is drawn (no flash).
+    try {
+      var t = JSON.parse(localStorage.getItem('songbook.settings') || '{}').theme;
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
 </head>
 <body data-screen="list">
   <header class="topbar">
     <button id="back" class="icon" aria-label="Back" hidden>&#8592;</button>
     <h1 id="title">SongBook</h1>
+    <button id="theme" class="icon theme-btn" aria-label="Theme"></button>
   </header>
   <main id="view"></main>
   <input id="backup-input" type="file" accept=".json,application/json" hidden>
