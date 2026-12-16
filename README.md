@@ -183,6 +183,19 @@ it like this:
   rewritten with the bars in the lyrics when you tap them.
 - Leaving with unsaved changes asks first.
 
+## Chord finder
+
+- The **Chords** tab next to Songs and Setlists. Type any chord (`F#m7`,
+  `Bbmaj7/D`, `Asus4`, `C(add9)`, `Bø` …) or tap a root and a kind.
+- **Guitar** shows up to 8 shapes in standard tuning, from open chords up the
+  neck, with barres, muted (×) and open (○) strings and the note on each
+  string. Coloured dots are the root. Tap a shape to hear it.
+- **Piano** shows the keys on a keyboard, with buttons for each inversion and
+  ▶ Play. Slash chords get their bass note an octave lower.
+- In a song, tap any chord to see it in a pop-up, with a link to the finder.
+- Shapes are worked out on the device (`js/chords.js`), so it all works
+  offline and knows every root and kind, not just a fixed list.
+
 ## Running it
 
 ```
@@ -198,6 +211,8 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `index.html`, `css/app.css` – the page
 - `js/parser.js` – reads the song text format (no DOM, tested in Node)
 - `js/render.js` – draws a parsed song
+- `js/chords.js` – chord notes, guitar shapes and piano keys (tested in Node)
+- `js/chordui.js` – chord diagrams, keyboard and sound
 - `js/store.js` – on-device storage (IndexedDB)
 - `js/app.js` – screens, import, setlists, settings
 - `js/edit.js` – editing on the song text (tested in Node); `js/editor.js` – the editor screen

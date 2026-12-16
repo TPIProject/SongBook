@@ -7,6 +7,13 @@ function el(tag, cls, text) {
   return e;
 }
 
+// A chord name; data-chord keeps the plain name for the chord finder.
+function chordSpan(name) {
+  const s = el('span', 'chord', prettyChord(name));
+  s.dataset.chord = name;
+  return s;
+}
+
 // Pretty chord names: b -> ♭, # -> ♯ (only in the accidental spots).
 export function prettyChord(name) {
   return name
@@ -28,7 +35,7 @@ export function renderChordLyric(chords, lyric) {
 
   if (!lyric) {
     line.classList.add('chords-only');
-    for (const c of sorted) line.append(el('span', 'chord', prettyChord(c.name)));
+    for (const c of sorted) line.append(chordSpan(c.name));
     return line;
   }
 
@@ -64,7 +71,7 @@ export function renderChordLyric(chords, lyric) {
       line.append(word);
     }
     const atom = el('span', 'atom');
-    if (hasChords) atom.append(el('span', a.chord ? 'chord' : 'chord empty', a.chord ? prettyChord(a.chord) : '\u00a0'));
+    if (hasChords) atom.append(a.chord ? chordSpan(a.chord) : el('span', 'chord empty', '\u00a0'));
     atom.append(el('span', 'lyric', a.text || (a.chord ? '\u00a0' : '')));
     if (a.chord && !a.text.trim()) atom.classList.add('chord-on-space');
     if (a.hang) atom.classList.add('hang');
@@ -91,7 +98,7 @@ function renderBar(bar) {
     body.append(renderChordLyric(bar.chords, bar.lyric || '\u00a0'));
   } else {
     const row = el('div', 'bar-chords');
-    for (const c of bar.chords) row.append(el('span', 'chord', prettyChord(c.name)));
+    for (const c of bar.chords) row.append(chordSpan(c.name));
     if (!bar.chords.length) row.append(el('span', 'chord empty', '\u00a0'));
     body.append(row);
   }
@@ -105,7 +112,7 @@ function barsAsLine(item) {
     const line = el('div', 'cl-line chords-only');
     item.bars.forEach((bar, i) => {
       if (i) line.append(el('span', 'bar-sep', '|'));
-      for (const c of bar.chords) line.append(el('span', 'chord', prettyChord(c.name)));
+      for (const c of bar.chords) line.append(chordSpan(c.name));
     });
     return line;
   }

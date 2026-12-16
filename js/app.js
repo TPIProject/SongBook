@@ -1,5 +1,5 @@
 import { parseSong, songInfo } from './parser.js';
-import { renderSong } from './render.js';
+import { renderSong, prettyChord } from './render.js';
 import {
   listSongs, getSong, putSong, putSongs, deleteSong, newId, takeInbox, askPersistent,
   listFiles, getFile, allFiles, fileCounts, putFile, putFiles, deleteFile,
@@ -13,6 +13,8 @@ import { transposeSong, stepsLabel, clampSteps } from './music.js';
 import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
 import { keepScreenOn, wakeLockSupported } from './wakelock.js';
 import { showEditor } from './editor.js';
+import { chordView } from './chordui.js';
+import { parseChord, QUALITIES } from './chords.js';
 
 const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
@@ -24,7 +26,7 @@ const SAMPLES = ['samples/morning-road.txt', 'samples/waltz-in-bars.txt'];
 
 // Viewer settings, remembered on this device.
 const settings = Object.assign(
-  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', listView: 'all', screenOn: false, lastExportAt: 0, theme: 'auto', editor: {} },
+  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', listView: 'all', screenOn: false, chordInstrument: 'guitar', lastExportAt: 0, theme: 'auto', editor: {} },
   JSON.parse(localStorage.getItem('songbook.settings') || '{}')
 );
 function saveSettings() {
@@ -221,7 +223,7 @@ function libraryTabs(active) {
     if (key === active) a.setAttribute('aria-current', 'page');
     return a;
   };
-  nav.append(mk('Songs', '#/', 'songs'), mk('Setlists', '#/sets', 'sets'));
+  nav.append(mk('Songs', '#/', 'songs'), mk('Setlists', '#/sets', 'sets'), mk('Chords', '#/chords', 'chords'));
   return nav;
 }
 
@@ -979,6 +981,12 @@ async function showSong(id, setCtx = null) {
   view.append(tools, body);
   draw();
 
+  // Tap a chord to see how to play it.
+  body.addEventListener('click', (e) => {
+    const c = e.target.closest('.chord[data-chord]');
+    if (c && parseChord(c.dataset.chord)) chordPopup(c.dataset.chord);
+  });
+
   if (!hasText && !files.length) body.append(el('p', 'muted', 'This song has no text.'));
 
   // Auto-scroll, with the speed remembered per song.
@@ -1111,6 +1119,102 @@ async function showFile(id) {
   }
 }
 
+// ---------- Chord finder ----------
+
+const instrumentOpts = () => ({
+  instrument: settings.chordInstrument,
+  onInstrument: (v) => { settings.chordInstrument = v; saveSettings(); },
+});
+
+function chordPopup(name) {
+  return modal('Chord', (box, close) => {
+    box.append(chordView(name, instrumentOpts()));
+    const foot = el('div', 'modal-foot');
+    foot.append(button('Open in Chord finder', () => {
+      close();
+      location.hash = '#/chords/' + encodeURIComponent(name);
+    }));
+    box.append(foot);
+  });
+}
+
+const COMMON_QUALITIES = 10;
+const FINDER_ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+function showChords(name) {
+  setHeader({ title: 'SongBook', back: false });
+  document.body.dataset.screen = 'list';
+  view.replaceChildren(libraryTabs('chords'));
+  if (!name) name = settings.lastChord || 'C';
+  let chord = parseChord(name);
+
+  const finder = el('div', 'finder');
+  const input = el('input', 'chord-search');
+  input.type = 'search';
+  input.placeholder = 'Type a chord, e.g. F#m7 or D/F#';
+  input.autocapitalize = 'off';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.value = name;
+  input.setAttribute('aria-label', 'Chord name');
+
+  const roots = el('div', 'chip-row finder-roots');
+  const quals = el('div', 'chip-row finder-quals');
+  let showAll = false;
+  const result = el('div');
+  finder.append(input, roots, quals);
+  view.append(finder, result);
+
+  const go = (n) => {
+    name = n;
+    chord = parseChord(n);
+    if (chord) { settings.lastChord = n; saveSettings(); }
+    history.replaceState(null, '', '#/chords/' + encodeURIComponent(n));
+    lastHash = location.hash;
+    draw();
+  };
+
+  function draw() {
+    const rootName = chord ? chord.root : null;
+    const qid = chord ? chord.quality.id : null;
+    roots.replaceChildren(...FINDER_ROOTS.map((r) => {
+      const b = button(prettyChord(r), () => {
+        const n = r + (chord ? chord.quality.id : '');
+        input.value = n;
+        go(n);
+      }, 'pick-chip');
+      b.setAttribute('aria-pressed', String(rootName != null && parseChord(r).rootPc === chord.rootPc));
+      return b;
+    }));
+    const list = showAll ? QUALITIES : QUALITIES.slice(0, COMMON_QUALITIES);
+    const qBtns = list.map((q) => {
+      const b = button(q.label, () => {
+        const n = (chord ? chord.root : 'C') + q.id;
+        input.value = n;
+        go(n);
+      }, 'pick-chip');
+      b.setAttribute('aria-pressed', String(q.id === qid && !(chord && chord.bass)));
+      return b;
+    });
+    const more = button(showAll ? 'Fewer' : 'More…', () => { showAll = !showAll; draw(); }, 'pick-chip link-chip');
+    // Keep the chosen kind visible even when it's not one of the common ones.
+    if (!showAll && chord && QUALITIES.indexOf(chord.quality) >= COMMON_QUALITIES) {
+      const b = button(chord.quality.label, () => {}, 'pick-chip');
+      b.setAttribute('aria-pressed', 'true');
+      qBtns.push(b);
+    }
+    quals.replaceChildren(...qBtns, more);
+    result.replaceChildren(chordView(input.value.trim(), instrumentOpts()));
+  }
+
+  input.addEventListener('input', () => {
+    const v = input.value.trim();
+    if (!v) return;
+    go(v);
+  });
+  draw();
+}
+
 // ---------- Routing ----------
 
 let lastHash = '';
@@ -1140,6 +1244,8 @@ async function route() {
   else if ((m = /^\/file\/(.+)$/.exec(path))) await showFile(decodeURIComponent(m[1]));
   else if ((m = /^\/edit\/(.+)$/.exec(path))) await showEdit(decodeURIComponent(m[1]));
   else if (path === '/new') await showEdit(null);
+  else if (path === '/chords') showChords(null);
+  else if ((m = /^\/chords\/(.+)$/.exec(path))) showChords(decodeURIComponent(m[1]));
   else await showList();
 }
 
