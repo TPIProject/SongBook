@@ -92,10 +92,13 @@ Set the starting one in the header (`Time: 4/4`). To change it in the middle of
 a song, either put it at the start of a bar or on its own line:
 
 ```
-| 3/4 D   | G   | A   |      <- in a bar
-{time: 6/8}                   <- on its own line
-Time: 4/4                     <- also on its own line
+| 3/4 D   | G   | A   |
+{time: 6/8}
+Time: 4/4
 ```
+
+The first line changes to 3/4 at the start of a bar; the next two are
+standalone changes (both spellings work).
 
 The new time signature is shown at the first bar where it applies.
 
