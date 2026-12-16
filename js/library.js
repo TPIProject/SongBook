@@ -78,6 +78,7 @@ export function sortSongs(songs, by = 'title') {
   const list = [...songs];
   if (by === 'artist') list.sort((a, b) => cmp(a.artist || '￿', b.artist || '￿') || cmp(a.title, b.title));
   else if (by === 'recent') list.sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
+  else if (by === 'opened') list.sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
   else list.sort((a, b) => cmp(a.title, b.title));
   return list;
 }
@@ -87,9 +88,10 @@ export function sortSongs(songs, by = 'title') {
  * lyrics. Title matches come first, then artist, then lyrics.
  * @returns {{song: object, where: 'all'|'title'|'artist'|'tags'|'lyrics', snippet: object|null}[]}
  */
-export function searchSongs(songs, query, { tag = null, sort = 'title' } = {}) {
+export function searchSongs(songs, query, { tag = null, sort = 'title', view = 'all' } = {}) {
   const tagNorm = tag ? normalize(tag) : null;
-  let pool = songs;
+  let pool = view === 'recent' ? recentSongs(songs) : view === 'favorites' ? songs.filter((s) => s.favorite) : songs;
+  if (view === 'recent') sort = 'opened';
   if (tagNorm) pool = pool.filter((s) => (s.tags || []).some((t) => normalize(t) === tagNorm));
   const q = normalize(query).trim();
   if (!q) return sortSongs(pool, sort).map((song) => ({ song, where: 'all', snippet: null }));
@@ -123,6 +125,18 @@ export function searchSongs(songs, query, { tag = null, sort = 'title' } = {}) {
   return results.map(({ rank, ...r }) => r);
 }
 
+// ---------- Favorites and recently opened ----------
+
+export const RECENT_LIMIT = 10;
+
+/** The songs opened last, newest first. */
+export function recentSongs(songs, limit = RECENT_LIMIT) {
+  return songs
+    .filter((s) => s.openedAt)
+    .sort((a, b) => b.openedAt - a.openedAt)
+    .slice(0, limit);
+}
+
 // All tags in the library with how many songs carry each, A to Z.
 export function allTags(songs) {
   const map = new Map();
@@ -152,6 +166,7 @@ export function removeTag(song, tag) {
 
 const SONG_FIELDS = [
   'id', 'title', 'artist', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt', 'transpose', 'scrollSpeed',
+  'favorite', 'openedAt',
 ];
 const FILE_FIELDS = ['id', 'songId', 'name', 'type', 'kind', 'size', 'addedAt', 'data'];
 const SET_FIELDS = ['id', 'name', 'songIds', 'createdAt', 'updatedAt'];
@@ -250,6 +265,8 @@ export function parseExport(text) {
       ...(Number(s.updatedAt) ? { updatedAt: Number(s.updatedAt) } : {}),
       ...(Number.isInteger(s.transpose) && s.transpose ? { transpose: s.transpose } : {}),
       ...(Number(s.scrollSpeed) ? { scrollSpeed: Number(s.scrollSpeed) } : {}),
+      ...(s.favorite === true ? { favorite: true } : {}),
+      ...(Number(s.openedAt) ? { openedAt: Number(s.openedAt) } : {}),
     });
   }
   const setlists = [];
@@ -323,8 +340,29 @@ export function planImport(existing, incoming, { files = [], setlists = [], exis
   return { ...plan, filesToSave, filesAdded: filesToSave.length, setlistsToSave, setlistsAdded, setlistsUpdated };
 }
 
+// Favorites and "last opened" are added from a backup, never taken away.
+function mergeMarks(target, other) {
+  const favorite = !!(target.favorite || other.favorite);
+  const openedAt = Math.max(target.openedAt || 0, other.openedAt || 0);
+  const out = { ...target };
+  if (favorite) out.favorite = true;
+  if (openedAt) out.openedAt = openedAt;
+  return out;
+}
+
+function marksDiffer(a, b) {
+  return !!a.favorite !== !!b.favorite || (a.openedAt || 0) !== (b.openedAt || 0);
+}
+
 function planSongs(existing, incoming) {
   const byId = new Map(existing.map((s) => [s.id, s]));
+  const existingIds = new Set(byId.keys());
+  // Existing songs that only get a favorite mark or an opened time from the backup.
+  const marked = new Map();
+  const mark = (cur, s) => {
+    const next = mergeMarks(marked.get(cur.id) || cur, s);
+    if (marksDiffer(next, cur)) marked.set(cur.id, next);
+  };
   // Text -> id of the song with that text, to spot the same song under another id.
   const texts = new Map(existing.filter((s) => s.text.trim()).map((s) => [s.text.trim(), s.id]));
   const idMap = new Map();
@@ -340,16 +378,24 @@ function planSongs(existing, incoming) {
       const same =
         cur.text === s.text && cur.title === s.title && cur.artist === s.artist &&
         JSON.stringify(cur.tags || []) === JSON.stringify(s.tags || []);
-      if (!same && newTime > curTime) { toSave.push(s); updated++; }
-      else unchanged++;
+      if (!same && newTime > curTime) { toSave.push(mergeMarks(s, cur)); updated++; }
+      else { unchanged++; mark(cur, s); }
       continue;
     }
     const key = s.text.trim();
-    if (key && texts.has(key)) { idMap.set(s.id, texts.get(key)); unchanged++; continue; }
+    if (key && texts.has(key)) {
+      const id = texts.get(key);
+      idMap.set(s.id, id);
+      unchanged++;
+      if (existingIds.has(id)) mark(byId.get(id), s);
+      continue;
+    }
     if (key) texts.set(key, s.id);
     byId.set(s.id, s);
     toSave.push(s);
     added++;
   }
+  const savedIds = new Set(toSave.map((s) => s.id));
+  for (const [id, s] of marked) if (!savedIds.has(id)) toSave.push(s);
   return { toSave, added, updated, unchanged, idMap };
 }

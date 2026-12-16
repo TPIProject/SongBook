@@ -142,9 +142,12 @@ it like this:
 - **Transpose**: `−` / `+` next to *Transpose* on the song page. Chords, bass
   notes and the key change; sharps or flats follow the new key. Tap the
   middle button to go back to the original key. Remembered per song.
-- **Auto-scroll**: the round ▶ button at the bottom right. While it runs,
-  `−` / `+` change the speed (1–10, remembered per song) and the screen stays
-  on. Works for PDFs and pictures too.
+- **Auto-scroll**: the round ▶ button at the bottom right. Drag the slider
+  (or tap `−` / `+`) to set the speed, 1–10 in half steps, also while it
+  scrolls. Remembered per song. The screen stays on while it runs. Works for
+  PDFs and pictures too.
+- **Screen on**: the switch on a song's page keeps the screen on while any
+  song is open, even without auto-scroll. Remembered for all songs.
 - **Text size**: `A−` / `A+`.
 - **Theme**: the button at the top right switches between Auto (follows the
   phone), Light and Dark.
@@ -154,6 +157,11 @@ it like this:
   arrow keys work too). **+ Setlist** on a song's page adds it to one.
 - The library **export** now includes attachments and setlists (backup
   format version 2). Older backups still import.
+- **Favorites and Recent**: tap ☆ next to a song (in the list or on its page)
+  to mark it a favorite. *All / ★ Favorites / Recent* above the search box
+  switches the list; *Recent* shows the last 10 songs you opened, newest
+  first. Favorites and opened times go into the export; importing a backup
+  adds favorites but never removes one.
 
 ## Editing in the app (step 4)
 

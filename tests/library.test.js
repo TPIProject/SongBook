@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { songInfo } from '../js/parser.js';
 import {
   normalize, lyricsText, searchSongs, allTags, addTag, removeTag,
-  buildExport, parseExport, planImport, fileKind, titleFromFileName, moveItem,
+  buildExport, parseExport, planImport, fileKind, titleFromFileName, moveItem, recentSongs,
 } from '../js/library.js';
 
 const song = (id, title, artist, text, extra = {}) => ({ id, title, artist, text, tags: [], importedAt: 1, ...extra });
@@ -128,4 +128,44 @@ test('import maps attachments and setlists of duplicate songs to the song alread
 test('songs without text (attachment only) are never treated as duplicates', () => {
   const plan = planImport([song('a', 'Riff', '', '')], [song('b', 'Other riff', '', '')]);
   assert.equal(plan.added, 1);
+});
+
+test('favorites and recent views', () => {
+  const songs = lib.map((s, i) => ({ ...s, favorite: i % 2 === 0, openedAt: i === 3 ? 0 : 100 + i * (i === 1 ? 10 : 1) }));
+  const ids = (q, o) => searchSongs(songs, q, o).map((r) => r.song.id);
+  assert.deepEqual(ids('', { view: 'favorites' }), ['1', '3']); // title order
+  assert.deepEqual(ids('', { view: 'recent' }), ['2', '3', '1']); // last opened first, never-opened left out
+  assert.deepEqual(ids('road', { view: 'recent' }), ['1']);
+  const many = Array.from({ length: 15 }, (_, i) => song('s' + i, 'T' + i, '', 'x' + i, { openedAt: i + 1 }));
+  const recent = recentSongs(many);
+  assert.equal(recent.length, 10);
+  assert.equal(recent[0].id, 's14');
+});
+
+test('backup keeps favorites and opened times, and import only adds them', () => {
+  const songs = [song('a', 'A', '', 'aa', { favorite: true, openedAt: 50 }), song('b', 'B', '', 'bb')];
+  const back = parseExport(JSON.stringify(buildExport(songs)));
+  assert.equal(back.songs[0].favorite, true);
+  assert.equal(back.songs[0].openedAt, 50);
+  assert.equal(back.songs[1].favorite, undefined);
+
+  // Device: a not favorite, b favorite. Backup: a favorite, b not.
+  const device = [song('a', 'A', '', 'aa', { openedAt: 10 }), song('b', 'B', '', 'bb', { favorite: true })];
+  const plan = planImport(device, back.songs);
+  const saved = Object.fromEntries(plan.toSave.map((s) => [s.id, s]));
+  assert.deepEqual(Object.keys(saved), ['a']);
+  assert.equal(saved.a.favorite, true);
+  assert.equal(saved.a.openedAt, 50);
+  assert.equal(plan.unchanged, 2);
+
+  // Same text under another id still passes the favorite on.
+  const plan2 = planImport([song('z', 'A', '', 'aa')], [song('a', 'A', '', 'aa', { favorite: true })]);
+  assert.equal(plan2.toSave.length, 1);
+  assert.equal(plan2.toSave[0].id, 'z');
+  assert.equal(plan2.toSave[0].favorite, true);
+
+  // A newer edit from the backup keeps the device's favorite.
+  const plan3 = planImport([song('a', 'A', '', 'aa', { favorite: true })], [song('a', 'A2', '', 'aa', { updatedAt: 9 })]);
+  assert.equal(plan3.updated, 1);
+  assert.equal(plan3.toSave[0].favorite, true);
 });
