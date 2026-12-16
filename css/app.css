@@ -596,3 +596,55 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.5); }
   font-weight: 700;
 }
 .modal-foot .spacer { flex: 1; }
+
+/* ---------- Chord finder ---------- */
+
+.song-body .chord[data-chord] { cursor: pointer; }
+.finder { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.chord-search {
+  font: inherit;
+  font-size: 18px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.finder-roots .pick-chip { min-width: 44px; font-weight: 700; }
+.link-chip { color: var(--accent); }
+.chord-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.chord-name { color: var(--chord); margin: 0; font-size: 30px; }
+.chord-notes { display: flex; flex-direction: column; gap: 2px; }
+.chord-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.small { font-size: 13px; }
+
+.gshapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.gshape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 4px 8px;
+  border-radius: 10px;
+}
+.gshape-pos { font-size: 13px; color: var(--muted); }
+.gdiag { width: 100%; max-width: 150px; height: auto; }
+.g-string, .g-fret { stroke: var(--muted); stroke-width: 1; }
+.g-nut { stroke: var(--text); stroke-width: 4; }
+.g-dot { fill: var(--text); }
+.g-dot.root { fill: var(--chord); }
+.g-open { fill: none; stroke: var(--text); stroke-width: 1.4; }
+.g-open.root { stroke: var(--chord); stroke-width: 2; }
+.g-mark { fill: var(--muted); font-size: 12px; }
+.g-basefret { fill: var(--text); font-size: 10px; }
+.g-note { fill: var(--muted); font-size: 8.5px; }
+
+.piano-wrap { overflow-x: auto; }
+.piano { width: 100%; min-width: 320px; max-width: 640px; height: auto; display: block; }
+.key.white { fill: #fdfdfb; stroke: #555; stroke-width: 1; }
+.key.black { fill: #1d1d1f; stroke: #000; stroke-width: 1; }
+.key.white.on { fill: color-mix(in srgb, var(--chord) 35%, #fff); }
+.key.black.on { fill: color-mix(in srgb, var(--chord) 60%, #000); }
+.key-c { fill: #888; font-size: 8px; }
+.key-dot { fill: var(--accent); }
+.key-dot.root { fill: var(--chord); }
+.key-name { fill: #fff; font-size: 8px; font-weight: 700; }
