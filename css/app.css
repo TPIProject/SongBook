@@ -95,7 +95,66 @@ main {
 .song-title { font-size: 17px; }
 .song-artist { color: var(--muted); font-size: 14px; margin-top: 2px; }
 
+button[aria-pressed="true"].tag-chip { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.search-wrap {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 50px);
+  z-index: 4;
+  background: var(--bg);
+  padding: 4px 0 8px;
+}
+input.search, input.tag-input, select.sort {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+input.search { width: 100%; padding: 10px 12px; font-size: 16px; }
+input.search:focus, input.tag-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+select.sort { padding: 6px 8px; font-size: 14px; min-height: 36px; }
+
+.tag-filter { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.tag-chip {
+  flex: none;
+  font-size: 14px;
+  border-radius: 999px;
+  padding: 4px 12px;
+  min-height: 32px;
+}
+.list-bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 0 6px; }
+.count { color: var(--muted); font-size: 14px; }
+.no-results { color: var(--muted); padding: 16px 4px; }
+.snippet { color: var(--muted); font-size: 14px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+mark { background: color-mix(in srgb, var(--chord) 35%, transparent); color: inherit; border-radius: 2px; }
+.song-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.tag-small {
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.backup { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
+.backup h3 { margin: 0 0 4px; font-size: 16px; }
+.muted { color: var(--muted); font-size: 14px; line-height: 1.45; }
+
 /* ---------- Song view ---------- */
+
+.song-tags-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+.tag-chip.static {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 0 2px 0 10px;
+}
+.tag-x { border: 0; background: none; color: inherit; min-height: 30px; padding: 0 8px; font-size: 18px; line-height: 1; }
+.tag-add { font-size: 14px; min-height: 32px; padding: 4px 12px; border-radius: 999px; border-style: dashed; color: var(--muted); }
+input.tag-input { font-size: 16px; padding: 4px 10px; min-height: 32px; width: 10em; border-radius: 999px; }
 
 .song-head h2 { margin: 4px 0 2px; font-size: 24px; }
 .song-head .artist { color: var(--muted); }

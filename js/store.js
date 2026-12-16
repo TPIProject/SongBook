@@ -42,7 +42,9 @@ export function newId() {
 
 export function listSongs() {
   return tx('songs', 'readonly', (s) => s.getAll()).then((songs) =>
-    songs.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
+    songs
+      .map((s) => (Array.isArray(s.tags) ? s : { ...s, tags: [] }))
+      .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
   );
 }
 
@@ -63,4 +65,20 @@ export async function takeInbox() {
   const items = await tx('inbox', 'readonly', (s) => s.getAll());
   if (items.length) await tx('inbox', 'readwrite', (s) => s.clear());
   return items;
+}
+
+// Saves many songs in one go (used by backup import).
+export function putSongs(songs) {
+  return tx('songs', 'readwrite', (s) => { for (const song of songs) s.put(song); }).then(() => songs.length);
+}
+
+// Asks the browser to keep the library even when the device is low on space.
+export async function askPersistent() {
+  try {
+    if (!navigator.storage?.persist) return false;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
 }

@@ -13,6 +13,7 @@ const META_KEYS = {
   album: 'album',
   year: 'year',
   tuning: 'tuning',
+  tags: 'tags', tag: 'tags',
 };
 
 const SECTION_WORDS =
@@ -389,5 +390,15 @@ export function songInfo(text, fileName = '') {
       title = base || 'Untitled';
     }
   }
-  return { title, artist };
+  return { title, artist, tags: splitTags(meta.tags) };
+}
+
+// "rock, ballad; slow" -> ['rock', 'ballad', 'slow']
+export function splitTags(value) {
+  const out = [];
+  for (const t of String(value || '').split(/[,;]/)) {
+    const tag = t.trim().replace(/^#/, '').replace(/\s+/g, ' ');
+    if (tag && !out.some((o) => o.toLowerCase() === tag.toLowerCase())) out.push(tag);
+  }
+  return out;
 }
