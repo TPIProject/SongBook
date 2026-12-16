@@ -1,14 +1,22 @@
 import { parseSong, songInfo } from './parser.js';
 import { renderSong } from './render.js';
-import { listSongs, getSong, putSong, putSongs, deleteSong, newId, takeInbox, askPersistent } from './store.js';
+import {
+  listSongs, getSong, putSong, putSongs, deleteSong, newId, takeInbox, askPersistent,
+  listFiles, getFile, allFiles, fileCounts, putFile, putFiles, deleteFile,
+  listSetlists, getSetlist, putSetlist, putSetlists, deleteSetlist,
+} from './store.js';
 import {
   searchSongs, allTags, addTag, removeTag, buildExport, exportFileName, parseExport, planImport,
+  fileKind, titleFromFileName, formatSize, moveItem,
 } from './library.js';
+import { transposeSong, stepsLabel, clampSteps } from './music.js';
+import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
 
 const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
 const fileInput = $('#file-input');
 const backupInput = $('#backup-input');
+const attachInput = $('#attach-input');
 
 const SAMPLES = ['samples/morning-road.txt', 'samples/waltz-in-bars.txt'];
 
@@ -19,6 +27,81 @@ const settings = Object.assign(
 );
 function saveSettings() {
   localStorage.setItem('songbook.settings', JSON.stringify(settings));
+}
+
+// Things the current screen must undo when you leave it (auto-scroll, viewers).
+let cleanups = [];
+function onLeave(fn) {
+  cleanups.push(fn);
+}
+function leaveScreen() {
+  for (const fn of cleanups.splice(0)) {
+    try { fn(); } catch { /* ignore */ }
+  }
+}
+
+// ---------- Small helpers ----------
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function button(label, onclick, cls) {
+  const b = el('button', cls, label);
+  b.onclick = onclick;
+  return b;
+}
+
+function plural(n, one, many) {
+  return n + ' ' + (n === 1 ? one : many);
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+function setHeader({ title, back }) {
+  $('#title').textContent = title;
+  $('#back').hidden = !back;
+}
+
+const KIND_LABEL = { gp: 'Guitar Pro', pdf: 'PDF', image: 'Picture' };
+const KIND_ICON = { gp: '𝄞', pdf: '📄', image: '🖼' };
+
+/**
+ * A simple modal. build(box, close) fills it.
+ * @returns {Promise<any>} what close() was called with
+ */
+function modal(title, build) {
+  return new Promise((resolve) => {
+    const d = el('dialog', 'modal');
+    const head = el('div', 'modal-head');
+    head.append(el('h3', null, title));
+    const x = button('×', () => close(), 'icon');
+    x.setAttribute('aria-label', 'Close');
+    head.append(x);
+    const box = el('div', 'modal-body');
+    d.append(head, box);
+    let done = false;
+    function close(value) {
+      if (done) return;
+      done = true;
+      d.close();
+      d.remove();
+      resolve(value);
+    }
+    d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    build(box, close);
+    document.body.append(d);
+    d.showModal();
+  });
 }
 
 // ---------- Import ----------
@@ -39,12 +122,37 @@ export async function readText(file) {
   }
 }
 
+function fileRecord(file, songId) {
+  const kind = fileKind(file.name, file.type);
+  return {
+    id: newId(),
+    songId,
+    name: file.name,
+    type: file.type || (kind === 'pdf' ? 'application/pdf' : 'application/octet-stream'),
+    kind,
+    size: file.size,
+    addedAt: Date.now(),
+    blob: file,
+  };
+}
+
+// Text files become songs. Guitar Pro files, PDFs and pictures become a song
+// named after the file, with the file attached.
 async function importFiles(files) {
   const added = [];
   for (const file of files) {
+    const now = Date.now();
+    if (fileKind(file.name, file.type)) {
+      const { title, artist } = titleFromFileName(file.name);
+      const song = { id: newId(), title, artist, tags: [], text: '', fileName: file.name, importedAt: now };
+      await putSong(song);
+      await putFile(fileRecord(file, song.id));
+      added.push(song);
+      continue;
+    }
     const text = await readText(file);
     const info = songInfo(text, file.name);
-    const song = { id: newId(), ...info, text, fileName: file.name, importedAt: Date.now() };
+    const song = { id: newId(), ...info, text, fileName: file.name, importedAt: now };
     await putSong(song);
     added.push(song);
   }
@@ -73,43 +181,33 @@ fileInput.addEventListener('change', async () => {
   toast(added.length === 1 ? 'Song added' : added.length + ' songs added');
 });
 
-// ---------- Screens ----------
-
-function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), 2200);
-}
-
-function setHeader({ title, back }) {
-  $('#title').textContent = title;
-  $('#back').hidden = !back;
-}
+// ---------- Library: songs and setlists ----------
 
 // What the library screen shows; kept while you open a song and come back.
 const listState = { q: '', tag: null, scroll: 0 };
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
-
-function plural(n, one, many) {
-  return n + ' ' + (n === 1 ? one : many);
+function libraryTabs(active) {
+  const nav = el('nav', 'tabs');
+  const mk = (label, hash, key) => {
+    const a = el('a', 'tab-link', label);
+    a.href = hash;
+    if (key === active) a.setAttribute('aria-current', 'page');
+    return a;
+  };
+  nav.append(mk('Songs', '#/', 'songs'), mk('Setlists', '#/sets', 'sets'));
+  return nav;
 }
 
 async function showList() {
   setHeader({ title: 'SongBook', back: false });
   document.body.dataset.screen = 'list';
-  const songs = await listSongs();
+  const [songs, counts] = await Promise.all([listSongs(), fileCounts()]);
   view.replaceChildren();
+  view.append(libraryTabs('songs'));
 
   const actions = el('div', 'list-actions');
-  const importBtn = el('button', 'primary', 'Import text files');
+  const importBtn = el('button', 'primary', 'Import files');
+  importBtn.title = 'Text songs, Guitar Pro files, PDFs or pictures';
   importBtn.onclick = () => fileInput.click();
   actions.append(importBtn);
   view.append(actions);
@@ -117,8 +215,8 @@ async function showList() {
   if (!songs.length) {
     const empty = el('div', 'empty');
     empty.innerHTML =
-      '<p>No songs yet.</p><p>Import plain text files with chords on their own line above the lyrics. ' +
-      'See the format guide in the README, or start with two example songs.</p>';
+      '<p>No songs yet.</p><p>Import plain text files with chords on their own line above the lyrics, ' +
+      'or Guitar Pro files and PDFs. See the format guide in the README, or start with two example songs.</p>';
     const demo = el('button', null, 'Add example songs');
     demo.onclick = importSamples;
     const restore = el('button', null, 'Restore a backup');
@@ -192,7 +290,15 @@ async function showList() {
       const li = el('li');
       const a = el('a');
       a.href = '#/song/' + s.id;
-      a.append(el('span', 'song-title', s.title));
+      const titleRow = el('span', 'song-title');
+      titleRow.append(s.title);
+      const c = counts.get(s.id);
+      if (c) {
+        for (const kind of ['gp', 'pdf', 'image']) {
+          if (c[kind]) titleRow.append(' ', el('span', 'file-badge ' + kind, kind === 'gp' ? 'GP' : kind === 'pdf' ? 'PDF' : 'IMG'));
+        }
+      }
+      a.append(titleRow);
       if (s.artist) a.append(el('span', 'song-artist', s.artist));
       if (snippet) {
         const sn = el('span', 'snippet');
@@ -219,6 +325,200 @@ async function showList() {
   }
 }
 
+async function showSetlists() {
+  setHeader({ title: 'SongBook', back: false });
+  document.body.dataset.screen = 'list';
+  const [sets, songs] = await Promise.all([listSetlists(), listSongs()]);
+  const have = new Set(songs.map((s) => s.id));
+  view.replaceChildren(libraryTabs('sets'));
+
+  const actions = el('div', 'list-actions');
+  actions.append(button('New setlist', async () => {
+    const set = await newSetlist();
+    if (set) location.hash = '#/set/' + set.id;
+  }, 'primary'));
+  view.append(actions);
+
+  if (!sets.length) {
+    view.append(el('p', 'empty', 'No setlists yet. A setlist is an ordered list of songs for a gig or a practice. ' +
+      'Open it and move from song to song with the arrows at the top.'));
+    return;
+  }
+  const ul = el('ul', 'song-list');
+  for (const set of sets) {
+    const li = el('li');
+    const a = el('a');
+    a.href = '#/set/' + set.id;
+    a.append(el('span', 'song-title', set.name));
+    a.append(el('span', 'song-artist', plural(set.songIds.filter((id) => have.has(id)).length, 'song', 'songs')));
+    li.append(a);
+    ul.append(li);
+  }
+  view.append(ul);
+}
+
+async function newSetlist(firstSongId) {
+  const name = (prompt('Name of the new setlist', 'Setlist ' + new Date().toLocaleDateString()) || '').trim();
+  if (!name) return null;
+  const now = Date.now();
+  const set = { id: newId(), name, songIds: firstSongId ? [firstSongId] : [], createdAt: now, updatedAt: now };
+  await putSetlist(set);
+  return set;
+}
+
+async function showSetlist(id) {
+  const set = await getSetlist(id);
+  if (!set) { location.hash = '#/sets'; return; }
+  document.body.dataset.screen = 'setlist';
+  setHeader({ title: set.name, back: true });
+  const songs = await listSongs();
+  const byId = new Map(songs.map((s) => [s.id, s]));
+  set.songIds = set.songIds.filter((x) => byId.has(x));
+
+  const save = async () => {
+    set.updatedAt = Date.now();
+    await putSetlist(set);
+    draw();
+  };
+
+  view.replaceChildren();
+  const head = el('div', 'song-head');
+  const h = el('h2', null, set.name);
+  const sub = el('div', 'artist');
+  head.append(h, sub);
+  const tools = el('div', 'tools');
+  const start = button('▶ Start', () => { location.hash = '#/set/' + set.id + '/0'; }, 'primary');
+  tools.append(
+    start,
+    button('Add songs', async () => {
+      const picked = await pickSongs(songs, set.songIds);
+      if (!picked) return;
+      // Keep the order of songs already in the list; new ones go to the end.
+      const keep = set.songIds.filter((x) => picked.has(x));
+      const added = [...picked].filter((x) => !keep.includes(x));
+      set.songIds = [...keep, ...added];
+      await save();
+    }),
+    button('Rename', async () => {
+      const name = (prompt('Setlist name', set.name) || '').trim();
+      if (!name || name === set.name) return;
+      set.name = name;
+      setHeader({ title: name, back: true });
+      h.textContent = name;
+      await save();
+    }),
+    el('span', 'spacer'),
+    button('Delete', async () => {
+      if (!confirm(`Delete the setlist "${set.name}"? The songs stay in the library.`)) return;
+      await deleteSetlist(set.id);
+      location.hash = '#/sets';
+      toast('Setlist deleted');
+    }, 'danger')
+  );
+  const ol = el('ol', 'set-list');
+  view.append(head, tools, ol);
+
+  function draw() {
+    sub.textContent = plural(set.songIds.length, 'song', 'songs');
+    start.disabled = !set.songIds.length;
+    ol.replaceChildren();
+    if (!set.songIds.length) {
+      ol.append(el('li', 'no-results', 'No songs yet. Tap "Add songs".'));
+      return;
+    }
+    set.songIds.forEach((sid, i) => {
+      const s = byId.get(sid);
+      const li = el('li');
+      const a = el('a', 'set-song');
+      a.href = '#/set/' + set.id + '/' + i;
+      a.append(el('span', 'set-num', String(i + 1)));
+      const t = el('span', 'set-text');
+      t.append(el('span', 'song-title', s.title));
+      if (s.artist) t.append(el('span', 'song-artist', s.artist));
+      a.append(t);
+      const up = button('↑', () => { set.songIds = moveItem(set.songIds, i, -1); save(); }, 'icon-btn');
+      up.setAttribute('aria-label', 'Move up');
+      up.disabled = i === 0;
+      const down = button('↓', () => { set.songIds = moveItem(set.songIds, i, 1); save(); }, 'icon-btn');
+      down.setAttribute('aria-label', 'Move down');
+      down.disabled = i === set.songIds.length - 1;
+      const rm = button('×', () => { set.songIds = set.songIds.filter((_, j) => j !== i); save(); }, 'icon-btn');
+      rm.setAttribute('aria-label', 'Remove from setlist');
+      li.append(a, up, down, rm);
+      ol.append(li);
+    });
+  }
+  draw();
+}
+
+/** Lets you tick songs. Resolves to a Set of song ids, or undefined if closed. */
+function pickSongs(songs, selected) {
+  const chosen = new Set(selected);
+  return modal('Add songs', (box, close) => {
+    const search = el('input', 'search');
+    search.type = 'search';
+    search.placeholder = 'Search';
+    search.setAttribute('aria-label', 'Search songs');
+    const ul = el('ul', 'pick-list');
+    const draw = () => {
+      ul.replaceChildren();
+      for (const { song: s } of searchSongs(songs, search.value, { sort: 'title' })) {
+        const li = el('li');
+        const label = el('label', 'pick');
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = chosen.has(s.id);
+        cb.onchange = () => { if (cb.checked) chosen.add(s.id); else chosen.delete(s.id); };
+        const t = el('span', 'set-text');
+        t.append(el('span', 'song-title', s.title));
+        if (s.artist) t.append(el('span', 'song-artist', s.artist));
+        label.append(cb, t);
+        li.append(label);
+        ul.append(li);
+      }
+    };
+    search.oninput = draw;
+    draw();
+    const done = button('Done', () => close(chosen), 'primary');
+    const foot = el('div', 'modal-foot');
+    foot.append(done);
+    box.append(search, ul, foot);
+  });
+}
+
+/** Ticks which setlists a song is in. */
+async function chooseSetlists(song) {
+  const sets = await listSetlists();
+  await modal('Setlists', (box, close) => {
+    const ul = el('ul', 'pick-list');
+    for (const set of sets) {
+      const li = el('li');
+      const label = el('label', 'pick');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = set.songIds.includes(song.id);
+      cb.onchange = async () => {
+        set.songIds = cb.checked ? [...set.songIds, song.id] : set.songIds.filter((x) => x !== song.id);
+        set.updatedAt = Date.now();
+        await putSetlist(set);
+      };
+      label.append(cb, el('span', 'song-title', set.name));
+      li.append(label);
+      ul.append(li);
+    }
+    if (!sets.length) ul.append(el('li', 'muted', 'No setlists yet.'));
+    const foot = el('div', 'modal-foot');
+    foot.append(
+      button('New setlist with this song', async () => {
+        const set = await newSetlist(song.id);
+        if (set) { toast('Added to ' + set.name); close(); }
+      }),
+      button('Done', () => close(), 'primary')
+    );
+    box.append(ul, foot);
+  });
+}
+
 // ---------- Export / import of the whole library ----------
 
 function backupPanel(songs) {
@@ -229,10 +529,14 @@ function backupPanel(songs) {
     ? 'Last export: ' + new Date(settings.lastExportAt).toLocaleDateString()
     : 'Not exported yet';
   note.textContent =
-    'Songs are stored on this device only. Export the library to keep a copy or to move it to another device. ' + last + '.';
+    'Songs, attachments and setlists are stored on this device only. Export the library to keep a copy or to ' +
+    'move it to another device. ' + last + '.';
   const btns = el('div', 'list-actions');
   const exp = el('button', null, 'Export library');
-  exp.onclick = () => exportLibrary(songs);
+  exp.onclick = async () => {
+    exp.disabled = true;
+    try { await exportLibrary(songs); } finally { exp.disabled = false; }
+  };
   const imp = el('button', null, 'Import backup');
   imp.onclick = () => backupInput.click();
   btns.append(exp, imp);
@@ -240,8 +544,30 @@ function backupPanel(songs) {
   return box;
 }
 
-function exportLibrary(songs) {
-  const data = JSON.stringify(buildExport(songs), null, 1);
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(b64, type) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: type || 'application/octet-stream' });
+}
+
+async function exportLibrary(songs) {
+  const [stored, setlists] = await Promise.all([allFiles(), listSetlists()]);
+  const files = [];
+  for (const f of stored) {
+    const { blob, ...rest } = f;
+    files.push({ ...rest, data: await blobToBase64(blob) });
+  }
+  const data = JSON.stringify(buildExport(songs, { files, setlists }), null, 1);
   const blob = new Blob([data], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -250,31 +576,43 @@ function exportLibrary(songs) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
   settings.lastExportAt = Date.now();
   saveSettings();
-  toast(plural(songs.length, 'song', 'songs') + ' exported');
+  const parts = [plural(songs.length, 'song', 'songs')];
+  if (files.length) parts.push(plural(files.length, 'attachment', 'attachments'));
+  if (setlists.length) parts.push(plural(setlists.length, 'setlist', 'setlists'));
+  toast(parts.join(', ') + ' exported (' + formatSize(blob.size) + ')');
   if (document.body.dataset.screen === 'list') route();
 }
 
 async function importBackup(file) {
-  let incoming;
+  let backup;
   try {
-    ({ songs: incoming } = parseExport(await file.text()));
+    backup = parseExport(await file.text());
   } catch (e) {
     toast(e.message);
     return;
   }
-  const plan = planImport(await listSongs(), incoming);
+  const [songs, existingFiles, existingSetlists] = await Promise.all([listSongs(), allFiles(), listSetlists()]);
+  const plan = planImport(songs, backup.songs, {
+    files: backup.files, setlists: backup.setlists, existingFiles, existingSetlists,
+  });
   if (plan.toSave.length) await putSongs(plan.toSave);
+  if (plan.filesToSave.length) {
+    await putFiles(plan.filesToSave.map(({ data, ...f }) => ({ ...f, blob: base64ToBlob(data, f.type) })));
+  }
+  if (plan.setlistsToSave.length) await putSetlists(plan.setlistsToSave);
   askPersistent();
   const parts = [];
   if (plan.added) parts.push(plural(plan.added, 'song', 'songs') + ' added');
   if (plan.updated) parts.push(plan.updated + ' updated');
   if (plan.unchanged) parts.push(plan.unchanged + ' already here');
+  if (plan.filesAdded) parts.push(plural(plan.filesAdded, 'attachment', 'attachments'));
+  if (plan.setlistsAdded + plan.setlistsUpdated) parts.push(plural(plan.setlistsAdded + plan.setlistsUpdated, 'setlist', 'setlists'));
   toast(parts.join(', ') || 'The backup is empty');
-  if (location.hash.startsWith('#/song/')) location.hash = '#/';
-  else route();
+  if (location.hash === '#/' || location.hash === '') route();
+  else location.hash = '#/';
 }
 
 backupInput.addEventListener('change', async () => {
@@ -283,28 +621,27 @@ backupInput.addEventListener('change', async () => {
   if (file) await importBackup(file);
 });
 
-function metaChips(meta) {
-  const wrap = document.createElement('div');
-  wrap.className = 'meta';
+// ---------- Song page ----------
+
+function metaChips(meta, { transpose = 0, originalKey } = {}) {
+  const wrap = el('div', 'meta');
   const fields = [
     ['key', 'Key'], ['time', 'Time'], ['tempo', 'Tempo'], ['capo', 'Capo'], ['tuning', 'Tuning'],
   ];
   for (const [k, label] of fields) {
     if (!meta[k]) continue;
-    const chip = document.createElement('span');
-    chip.className = 'chip';
-    chip.innerHTML = `<b></b> <span></span>`;
-    chip.firstChild.textContent = label;
-    chip.lastChild.textContent = meta[k] + (k === 'tempo' && /^\d+$/.test(meta[k]) ? ' bpm' : '');
+    const chip = el('span', 'chip');
+    chip.append(el('b', null, label), ' ');
+    let value = meta[k] + (k === 'tempo' && /^\d+$/.test(meta[k]) ? ' bpm' : '');
+    if (k === 'key' && transpose && originalKey) value += ' (orig. ' + originalKey + ')';
+    chip.append(el('span', null, value));
     wrap.append(chip);
   }
   return wrap;
 }
 
 function toggle(label, on, onChange) {
-  const b = document.createElement('button');
-  b.className = 'toggle';
-  b.textContent = label;
+  const b = el('button', 'toggle', label);
   b.setAttribute('aria-pressed', String(on));
   b.onclick = () => {
     const v = b.getAttribute('aria-pressed') !== 'true';
@@ -362,94 +699,281 @@ function tagEditor(song) {
       add.replaceWith(input, dl);
       input.focus();
     };
-    wrap.append(add);
+    const sets = el('button', 'tag-add', '+ Setlist');
+    sets.onclick = () => chooseSetlists(song);
+    wrap.append(add, sets);
   };
   draw();
   return wrap;
 }
 
-async function showSong(id) {
+// Attached files under the song title.
+let attachTarget = null;
+attachInput.addEventListener('change', async () => {
+  const files = [...attachInput.files];
+  attachInput.value = '';
+  const target = attachTarget;
+  if (!files.length || !target) return;
+  let n = 0;
+  for (const f of files) {
+    if (!fileKind(f.name, f.type)) { toast(f.name + ': only Guitar Pro, PDF or picture files'); continue; }
+    await putFile(fileRecord(f, target.songId));
+    n++;
+  }
+  if (n) { askPersistent(); toast(plural(n, 'file', 'files') + ' attached'); target.refresh(); }
+});
+
+function attachmentsBox(song, files, openHash) {
+  const box = el('div', 'attachments');
+  for (const f of files) {
+    const a = el('a', 'attachment ' + f.kind);
+    a.href = openHash(f);
+    a.append(el('span', 'att-icon', KIND_ICON[f.kind] || '📎'));
+    const t = el('span', 'att-text');
+    t.append(el('span', 'att-name', f.name), el('span', 'att-meta', KIND_LABEL[f.kind] + ' · ' + formatSize(f.size)));
+    a.append(t);
+    box.append(a);
+  }
+  const add = el('button', 'tag-add', '+ Attach file');
+  add.title = 'Guitar Pro, PDF or picture';
+  add.onclick = () => {
+    attachTarget = { songId: song.id, refresh: () => route() };
+    attachInput.click();
+  };
+  box.append(add);
+  return box;
+}
+
+/** The bar on top of a song opened from a setlist: previous, position, next. */
+function setlistBar(set, index, songsById) {
+  const bar = el('div', 'set-bar');
+  const go = (i) => { location.hash = '#/set/' + set.id + '/' + i; };
+  const prev = button('‹', () => go(index - 1), 'set-nav');
+  prev.setAttribute('aria-label', 'Previous song');
+  prev.disabled = index <= 0;
+  const next = button('›', () => go(index + 1), 'set-nav');
+  next.setAttribute('aria-label', 'Next song');
+  next.disabled = index >= set.songIds.length - 1;
+  const mid = el('a', 'set-pos');
+  mid.href = '#/set/' + set.id;
+  mid.append(el('b', null, index + 1 + ' / ' + set.songIds.length), ' ' + set.name);
+  const nextSong = songsById.get(set.songIds[index + 1]);
+  if (nextSong) mid.append(el('span', 'set-next', 'Next: ' + nextSong.title));
+  bar.append(prev, mid, next);
+
+  // Page-turner pedals and keyboards: arrow keys move through the setlist.
+  const onKey = (e) => {
+    if (e.target.closest?.('input, textarea, select')) return;
+    if (e.key === 'ArrowRight' && !next.disabled) go(index + 1);
+    if (e.key === 'ArrowLeft' && !prev.disabled) go(index - 1);
+  };
+  document.addEventListener('keydown', onKey);
+  onLeave(() => document.removeEventListener('keydown', onKey));
+  return bar;
+}
+
+async function showSong(id, setCtx = null) {
   const song = await getSong(id);
-  if (!song) { location.hash = '#/'; return; }
+  if (!song) { location.hash = setCtx ? '#/set/' + setCtx.set.id : '#/'; return; }
   document.body.dataset.screen = 'song';
-  setHeader({ title: song.title, back: true });
-  const parsed = parseSong(song.text);
+  setHeader({ title: setCtx ? setCtx.set.name : song.title, back: true });
+  const files = await listFiles(song.id);
+  const original = parseSong(song.text);
+  const hasText = song.text.trim().length > 0;
   view.replaceChildren();
 
-  const head = document.createElement('div');
-  head.className = 'song-head';
-  const h = document.createElement('h2');
-  h.textContent = song.title;
-  head.append(h);
-  if (song.artist) {
-    const a = document.createElement('div');
-    a.className = 'artist';
-    a.textContent = song.artist;
-    head.append(a);
-  }
-  head.append(metaChips(parsed.meta));
+  if (setCtx) view.append(setlistBar(setCtx.set, setCtx.index, setCtx.songsById));
+
+  const head = el('div', 'song-head');
+  head.append(el('h2', null, song.title));
+  if (song.artist) head.append(el('div', 'artist', song.artist));
+  const chips = el('div');
+  head.append(chips);
   head.append(tagEditor(song));
+  const fileHash = (f) => '#/file/' + f.id;
+  head.append(attachmentsBox(song, files, fileHash));
   view.append(head);
 
-  const tools = document.createElement('div');
-  tools.className = 'tools';
-  const smaller = document.createElement('button');
-  smaller.textContent = 'A−';
-  smaller.setAttribute('aria-label', 'Smaller text');
-  const bigger = document.createElement('button');
-  bigger.textContent = 'A+';
-  bigger.setAttribute('aria-label', 'Larger text');
-  const applySize = () => view.style.setProperty('--song-size', settings.fontSize + 'px');
-  smaller.onclick = () => { settings.fontSize = Math.max(12, settings.fontSize - 2); applySize(); saveSettings(); };
-  bigger.onclick = () => { settings.fontSize = Math.min(40, settings.fontSize + 2); applySize(); saveSettings(); };
-  applySize();
-  tools.append(smaller, bigger);
+  const saveQuiet = (patch) => {
+    // View preferences only: not counted as an edit of the song.
+    Object.assign(song, patch);
+    return putSong(song);
+  };
 
-  const body = document.createElement('div');
+  const tools = el('div', 'tools');
+  const body = el('div');
+
+  // Text size
+  const applySize = () => view.style.setProperty('--song-size', settings.fontSize + 'px');
+  const smaller = button('A−', () => { settings.fontSize = Math.max(12, settings.fontSize - 2); applySize(); saveSettings(); });
+  smaller.setAttribute('aria-label', 'Smaller text');
+  const bigger = button('A+', () => { settings.fontSize = Math.min(40, settings.fontSize + 2); applySize(); saveSettings(); });
+  bigger.setAttribute('aria-label', 'Larger text');
+  applySize();
+  const sizeGroup = el('span', 'group');
+  sizeGroup.append(smaller, bigger);
+  if (hasText) tools.append(sizeGroup);
+
+  // Transpose, remembered per song.
+  let steps = clampSteps(song.transpose || 0);
+  const stepLabel = el('button', 'step-label');
+  stepLabel.title = 'Transpose. Tap to go back to the original key.';
   const draw = () => {
+    const parsed = transposeSong(original, steps);
+    chips.replaceChildren(metaChips(parsed.meta, { transpose: steps, originalKey: original.meta.key }));
+    stepLabel.textContent = 'Transpose ' + stepsLabel(steps);
+    stepLabel.classList.toggle('active', steps !== 0);
     body.replaceChildren();
+    if (!hasText) return;
     if (settings.layout === 'text') {
-      const pre = document.createElement('pre');
-      pre.className = 'raw';
-      pre.textContent = song.text;
-      body.append(pre);
+      body.append(el('pre', 'raw', song.text));
     } else {
       body.append(renderSong(parsed, { bars: settings.bars }));
     }
   };
+  const setSteps = (n) => {
+    steps = clampSteps(n);
+    if (Math.abs(steps) === 12) steps = 0;
+    saveQuiet({ transpose: steps });
+    draw();
+  };
+  if (hasText && original.hasChords) {
+    const down = button('−', () => setSteps(steps - 1));
+    down.setAttribute('aria-label', 'Transpose down a semitone');
+    const up = button('+', () => setSteps(steps + 1));
+    up.setAttribute('aria-label', 'Transpose up a semitone');
+    stepLabel.onclick = () => setSteps(0);
+    const tGroup = el('span', 'group');
+    tGroup.append(down, stepLabel, up);
+    tools.append(tGroup);
+  }
 
-  if (parsed.hasBars) {
+  if (original.hasBars) {
     tools.append(toggle('Bars', settings.bars, (v) => { settings.bars = v; saveSettings(); draw(); }));
   }
-  tools.append(
-    toggle('Original text', settings.layout === 'text', (v) => {
-      settings.layout = v ? 'text' : 'formatted';
-      saveSettings();
-      draw();
-    })
-  );
+  if (hasText) {
+    tools.append(
+      toggle('Original text', settings.layout === 'text', (v) => {
+        settings.layout = v ? 'text' : 'formatted';
+        saveSettings();
+        draw();
+      })
+    );
+  }
 
-  const spacer = document.createElement('span');
-  spacer.className = 'spacer';
-  const del = document.createElement('button');
-  del.className = 'danger';
-  del.textContent = 'Delete';
-  del.onclick = async () => {
-    if (!confirm(`Delete "${song.title}" from this device?`)) return;
+  tools.append(el('span', 'spacer'));
+  tools.append(button('Delete', async () => {
+    const extra = files.length ? ' and its ' + plural(files.length, 'attachment', 'attachments') : '';
+    if (!confirm(`Delete "${song.title}"${extra} from this device?`)) return;
     await deleteSong(song.id);
-    location.hash = '#/';
+    location.hash = setCtx ? '#/set/' + setCtx.set.id : '#/';
     toast('Song deleted');
-  };
-  tools.append(spacer, del);
+  }, 'danger'));
+
   view.append(tools, body);
   draw();
+
+  if (!hasText && !files.length) body.append(el('p', 'muted', 'This song has no text.'));
+
+  // Auto-scroll, with the speed remembered per song.
+  if (hasText) {
+    const scroller = autoScroller({
+      speed: song.scrollSpeed || DEFAULT_SPEED,
+      onSpeed: (n) => saveQuiet({ scrollSpeed: n }),
+    });
+    document.body.append(scroller.el);
+    onLeave(() => scroller.destroy());
+  }
   window.scrollTo(0, 0);
 }
 
+async function showSetSong(setId, index) {
+  const set = await getSetlist(setId);
+  if (!set) { location.hash = '#/sets'; return; }
+  const songs = await listSongs();
+  const songsById = new Map(songs.map((s) => [s.id, s]));
+  set.songIds = set.songIds.filter((x) => songsById.has(x));
+  if (!set.songIds.length) { location.hash = '#/set/' + set.id; return; }
+  index = Math.max(0, Math.min(set.songIds.length - 1, index));
+  await showSong(set.songIds[index], { set, index, songsById });
+}
+
+// ---------- Attachment viewer ----------
+
+async function showFile(id) {
+  const file = await getFile(id);
+  if (!file) { location.hash = '#/'; return; }
+  const song = await getSong(file.songId);
+  document.body.dataset.screen = 'file';
+  setHeader({ title: song ? song.title : file.name, back: true });
+  view.replaceChildren();
+
+  const head = el('div', 'file-head');
+  head.append(el('div', 'att-name', file.name), el('div', 'att-meta', KIND_LABEL[file.kind] + ' · ' + formatSize(file.size)));
+  const tools = el('div', 'tools');
+  const extra = el('div', 'tools-row');
+  const spacer = el('span', 'spacer');
+  const save = button('Save copy', () => {
+    const url = URL.createObjectURL(file.blob);
+    const a = el('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+  const del = button('Remove', async () => {
+    if (!confirm(`Remove "${file.name}" from this song?`)) return;
+    await deleteFile(file.id);
+    toast('Attachment removed');
+    $('#back').click();
+  }, 'danger');
+  tools.append(extra, spacer, save, del);
+  const box = el('div', 'file-view ' + file.kind);
+  view.append(head, tools, box);
+  window.scrollTo(0, 0);
+
+  try {
+    const viewers = await import('./viewers.js');
+    const show = { gp: viewers.showGuitarPro, pdf: viewers.showPdf, image: viewers.showImage }[file.kind];
+    const cleanup = await show(box, extra, file.blob);
+    // Left the screen while it was loading.
+    if (document.body.dataset.screen !== 'file' || !view.contains(box)) { cleanup(); return; }
+    onLeave(cleanup);
+  } catch (e) {
+    console.error(e);
+    box.replaceChildren(el('p', 'viewer-status', 'This file could not be opened here. You can still save a copy.'));
+  }
+
+  // PDFs and pictures (sheets, chord charts) can auto-scroll too.
+  if (file.kind !== 'gp' && song) {
+    const scroller = autoScroller({
+      speed: song.scrollSpeed || DEFAULT_SPEED,
+      onSpeed: (n) => { song.scrollSpeed = n; putSong(song); },
+    });
+    document.body.append(scroller.el);
+    onLeave(() => scroller.destroy());
+  }
+}
+
+// ---------- Routing ----------
+
+let lastHash = '';
 async function route() {
-  const m = /^#\/song\/(.+)$/.exec(location.hash);
-  if (m && document.body.dataset.screen === 'list') listState.scroll = window.scrollY;
-  if (m) await showSong(decodeURIComponent(m[1]));
+  const hash = location.hash || '#/';
+  if (document.body.dataset.screen === 'list' && lastHash !== hash && /^#\/(song|set\/[^/]+\/)/.test(hash)) {
+    listState.scroll = window.scrollY;
+  }
+  lastHash = hash;
+  leaveScreen();
+  const path = hash.slice(1).split('?')[0];
+  let m;
+  if ((m = /^\/song\/(.+)$/.exec(path))) await showSong(decodeURIComponent(m[1]));
+  else if ((m = /^\/set\/([^/]+)\/(\d+)$/.exec(path))) await showSetSong(decodeURIComponent(m[1]), Number(m[2]));
+  else if ((m = /^\/set\/([^/]+)$/.exec(path))) await showSetlist(decodeURIComponent(m[1]));
+  else if (path === '/sets') await showSetlists();
+  else if ((m = /^\/file\/(.+)$/.exec(path))) await showFile(decodeURIComponent(m[1]));
   else await showList();
 }
 
@@ -463,7 +987,10 @@ window.addEventListener('hashchange', route);
 async function checkInbox() {
   const items = await takeInbox();
   if (!items.length) return false;
-  const files = items.map((it) => new File([it.data], it.name || 'Shared song.txt', { type: 'text/plain' }));
+  const files = items.map((it) => {
+    const name = it.name || 'Shared song.txt';
+    return new File([it.data], name, { type: it.type || (fileKind(name) ? '' : 'text/plain') });
+  });
   const added = await importFiles(files);
   history.replaceState(null, '', location.pathname + (added.length === 1 ? '#/song/' + added[0].id : '#/'));
   toast(added.length === 1 ? 'Song added' : added.length + ' songs added');

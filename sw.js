@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline and receives songs shared
 // from Android's share menu.
 
-const CACHE = 'songbook-v2';
+const CACHE = 'songbook-v3';
 const SHELL = [
   './',
   'index.html',
@@ -11,12 +11,26 @@ const SHELL = [
   'js/render.js',
   'js/store.js',
   'js/library.js',
+  'js/music.js',
+  'js/autoscroll.js',
+  'js/viewers.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'samples/morning-road.txt',
   'samples/waltz-in-bars.txt',
+];
+
+// The Guitar Pro and PDF viewers (about 5 MB). Cached after install without
+// holding it up, so attachments open offline too.
+const VIEWERS = [
+  'vendor/alphatab/alphaTab.min.js',
+  'vendor/alphatab/font/Bravura.woff2',
+  'vendor/alphatab/font/Bravura.woff',
+  'vendor/alphatab/soundfont/sonivox.sf2',
+  'vendor/pdfjs/pdf.min.mjs',
+  'vendor/pdfjs/pdf.worker.min.mjs',
 ];
 
 self.addEventListener('install', (event) => {
@@ -29,22 +43,27 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+      .then(() => caches.open(CACHE))
+      .then((c) => Promise.all(VIEWERS.map((u) => c.match(u).then((hit) => hit || c.add(u).catch(() => {})))))
   );
 });
 
 function putInInbox(entries) {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('songbook', 1);
+    // Same version and stores as js/store.js.
+    const req = indexedDB.open('songbook', 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('songs')) db.createObjectStore('songs', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('inbox')) db.createObjectStore('inbox', { autoIncrement: true });
+      if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' }).createIndex('songId', 'songId');
+      if (!db.objectStoreNames.contains('setlists')) db.createObjectStore('setlists', { keyPath: 'id' });
     };
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {
       const t = req.result.transaction('inbox', 'readwrite');
       for (const e of entries) t.objectStore('inbox').add(e);
-      t.oncomplete = () => resolve();
+      t.oncomplete = () => { req.result.close(); resolve(); };
       t.onerror = () => reject(t.error);
     };
   });
@@ -54,7 +73,7 @@ async function handleShare(request) {
   const form = await request.formData();
   const entries = [];
   for (const f of form.getAll('songs')) {
-    if (f && typeof f === 'object') entries.push({ name: f.name, data: await f.arrayBuffer() });
+    if (f && typeof f === 'object') entries.push({ name: f.name, type: f.type, data: await f.arrayBuffer() });
   }
   // Plain shared text (e.g. from a notes app) becomes a song too.
   const text = form.get('text');
