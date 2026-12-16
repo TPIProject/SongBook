@@ -1,0 +1,132 @@
+# SongBook
+
+A personal songbook for lyrics, chords and tabs. It is an installable web app
+(PWA): open it in Chrome on Android (or Safari on iPhone/iPad) and add it to the
+home screen. Songs are stored on the device only.
+
+No build step and no dependencies: plain HTML, CSS and JavaScript modules.
+
+## What it does (step 1)
+
+- Import plain text song files (`.txt`), one or many at a time. UTF-8 and
+  Windows-1251 (Cyrillic) files are both read correctly.
+- On Android, once installed, you can also **share** a text file (or text from
+  another app) to SongBook from the share menu.
+- Chords are shown on their own line above the lyrics. On a narrow screen the
+  lines wrap between words and every chord stays over its syllable.
+- Optional **bar mode**: lines written with `|` are shown as bars, each bar with
+  its chords on top and its lyrics below. Turn it off with the **Bars** button.
+- Time signatures, including changes in the middle of a song.
+- Plain text (ASCII) guitar tabs, shown in a fixed-width block.
+- Text size buttons, an **Original text** view, light and dark themes, works
+  offline.
+
+## Song file format
+
+Everything is optional except the lyrics. A minimal file is just chords above
+lyrics, the way most chord sheets are written.
+
+```
+Title: Morning Road
+Artist: SongBook Demo
+Key: G
+Time: 4/4
+Tempo: 96
+Capo: 2
+
+[Verse 1]
+G              D/F#
+Walking down the morning road
+Em                 C
+Carry what I cannot hold
+```
+
+**Header.** `Title`, `Artist`, `Key`, `Time`, `Tempo` (or `BPM`), `Capo`,
+`Tuning`, `Album`, `Year` lines at the top of the file. Without a title the
+file name is used; a file called `Artist - Title.txt` fills in both.
+
+**Sections.** `[Verse 1]`, `[Chorus]`, `[Bridge]`… on their own line, or plain
+`Verse:`, `Chorus:`, `Intro`, `Outro`, `Solo`….
+
+**Chords above lyrics.** A line made only of chords is placed over the next
+line. Chord-only lines (e.g. an intro) are fine too. Supported chord names
+include `C`, `Am`, `F#m7`, `Bb`, `Dsus4`, `Cmaj7`, `Cadd9`, `G/B`, `E7(#9)`,
+`N.C.`.
+
+### Bars
+
+Use `|` to mark bars. Any of these work:
+
+```
+| D            | A               | Bm        G   | D     |
+| Little light | dancing in the  | window of my  | room  |
+```
+
+Bars on both lines: the chord bars and lyric bars are matched one by one.
+
+```
+| G            | C          |
+  Walking down   the road
+```
+
+Bars only on the chord line: the lyrics are cut at the same columns (never in
+the middle of a word).
+
+```
+G             C
+Walking down | the road
+```
+
+Bars only in the lyrics: each chord goes to the bar it is written over.
+
+```
+| G | D/F# | Em | C |
+```
+
+Chords only, e.g. for an intro or solo. Use `%` for "repeat the previous bar"
+and `|:` … `:|` for repeat signs.
+
+### Time signatures
+
+Set the starting one in the header (`Time: 4/4`). To change it in the middle of
+a song, either put it at the start of a bar or on its own line:
+
+```
+| 3/4 D   | G   | A   |      <- in a bar
+{time: 6/8}                   <- on its own line
+Time: 4/4                     <- also on its own line
+```
+
+The new time signature is shown at the first bar where it applies.
+
+### Tabs
+
+Lines that look like tab staves (`e|---0---3---|`) are grouped into a tab
+block automatically. For anything else that must keep its exact spacing, wrap
+it like this:
+
+```
+{start_of_tab}
+  any text, spacing kept as is
+{end_of_tab}
+```
+
+## Running it
+
+```
+npm start        # serves the folder on http://localhost:8080
+npm test         # parser tests (Node 20+)
+```
+
+To install it on a phone it has to be served over HTTPS, for example with
+GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
+
+## Files
+
+- `index.html`, `css/app.css` – the page
+- `js/parser.js` – reads the song text format (no DOM, tested in Node)
+- `js/render.js` – draws a parsed song
+- `js/store.js` – on-device storage (IndexedDB)
+- `js/app.js` – screens, import, settings
+- `sw.js`, `manifest.webmanifest`, `icons/` – install and offline support
+- `samples/` – example songs

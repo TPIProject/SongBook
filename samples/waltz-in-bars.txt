@@ -1,0 +1,22 @@
+Title: Waltz in Bars
+Artist: SongBook Demo
+Key: D
+Time: 3/4
+
+[Verse]
+| D            | A               | Bm        G      | D       |
+| Little light | dancing in the  | window of my  | room    |
+| D            | A               | G              | A       |
+| Every night  | it keeps on     | turning in the | gloom   |
+
+[Bridge]
+| 4/4 G          | A              | D    Bm    | G   A  |
+| Now the time is | changing under | both of    | us     |
+
+{time: 3/4}
+[Last chorus]
+|: D       | G       | A      | D      :|
+|  Spin me | round   | once   | more    |
+
+[Ending]
+| D | % | G | D |

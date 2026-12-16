@@ -1,0 +1,33 @@
+Title: Morning Road
+Artist: SongBook Demo
+Key: G
+Time: 4/4
+Tempo: 96
+
+[Intro]
+| G | D/F# | Em | C |
+
+[Verse 1]
+G              D/F#
+Walking down the morning road
+Em                 C
+Carry what I cannot hold
+G               D/F#        Em      C
+Every step a little lighter than before
+
+[Chorus]
+C         G         D        Em
+Sing it loud and sing it slow
+C          G           D
+Let the river take it home
+
+[Tab]
+e|-----------------|-----------------|
+B|-----3-----3-----|-----3-----3-----|
+G|---0---0-------0-|---0---0-------0-|
+D|-----------------|-----------------|
+A|-----------------|-2---------------|
+E|-3---------------|-----------------|
+
+[Outro]
+| C | G | D | G |

@@ -1,0 +1,11 @@
+{
+  "name": "songbook",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal songbook: lyrics, chords and tabs. Installable web app.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8080"
+  }
+}
