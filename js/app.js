@@ -7,10 +7,11 @@ import {
 } from './store.js';
 import {
   searchSongs, allTags, addTag, removeTag, buildExport, exportFileName, parseExport, planImport,
-  fileKind, titleFromFileName, formatSize, moveItem,
+  fileKind, titleFromFileName, formatSize, moveItem, recentSongs,
 } from './library.js';
 import { transposeSong, stepsLabel, clampSteps } from './music.js';
 import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
+import { keepScreenOn, wakeLockSupported } from './wakelock.js';
 import { showEditor } from './editor.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -23,7 +24,7 @@ const SAMPLES = ['samples/morning-road.txt', 'samples/waltz-in-bars.txt'];
 
 // Viewer settings, remembered on this device.
 const settings = Object.assign(
-  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', lastExportAt: 0, theme: 'auto', editor: {} },
+  { fontSize: 18, bars: true, layout: 'formatted', sort: 'title', listView: 'all', screenOn: false, lastExportAt: 0, theme: 'auto', editor: {} },
   JSON.parse(localStorage.getItem('songbook.settings') || '{}')
 );
 function saveSettings() {
@@ -254,6 +255,28 @@ async function showList() {
     return;
   }
 
+  // All / Favorites / Recent
+  if (!['all', 'favorites', 'recent'].includes(settings.listView)) settings.listView = 'all';
+  const viewRow = el('div', 'view-switch');
+  viewRow.setAttribute('role', 'group');
+  viewRow.setAttribute('aria-label', 'Show');
+  const drawViewRow = () => {
+    viewRow.replaceChildren();
+    for (const [v, label] of [['all', 'All'], ['favorites', '★ Favorites'], ['recent', 'Recent']]) {
+      const b = el('button', null, label);
+      b.setAttribute('aria-pressed', String(settings.listView === v));
+      b.onclick = () => {
+        settings.listView = v;
+        saveSettings();
+        drawViewRow();
+        drawResults();
+      };
+      viewRow.append(b);
+    }
+  };
+  drawViewRow();
+  view.append(viewRow);
+
   // Search box
   const search = el('input', 'search');
   search.type = 'search';
@@ -302,18 +325,27 @@ async function showList() {
   view.append(ul);
 
   const drawResults = () => {
-    const results = searchSongs(songs, listState.q, { tag: listState.tag, sort: settings.sort });
+    const lv = settings.listView;
+    const results = searchSongs(songs, listState.q, { tag: listState.tag, sort: settings.sort, view: lv });
     const filtered = listState.q.trim() || listState.tag;
+    const total = lv === 'favorites' ? songs.filter((s) => s.favorite).length
+      : lv === 'recent' ? recentSongs(songs).length : songs.length;
+    const noun = lv === 'favorites' ? ['favorite', 'favorites'] : lv === 'recent' ? ['recent song', 'recent songs'] : ['song', 'songs'];
     count.textContent = filtered
-      ? plural(results.length, 'match', 'matches') + ' of ' + songs.length
-      : plural(songs.length, 'song', 'songs');
+      ? plural(results.length, 'match', 'matches') + ' of ' + total
+      : plural(total, ...noun);
+    sortSel.hidden = lv === 'recent';
     ul.replaceChildren();
     if (!results.length) {
-      ul.append(el('li', 'no-results', 'No songs match.'));
+      const msg = filtered ? 'No songs match.'
+        : lv === 'favorites' ? 'No favorites yet. Tap the ☆ next to a song to add it here.'
+        : lv === 'recent' ? 'Songs you open will show up here.' : 'No songs match.';
+      ul.append(el('li', 'no-results', msg));
       return;
     }
     for (const { song: s, snippet } of results) {
       const li = el('li');
+      const star = favoriteButton(s, () => { if (settings.listView === 'favorites') drawResults(); });
       const a = el('a');
       a.href = '#/song/' + s.id;
       const titleRow = el('span', 'song-title');
@@ -336,7 +368,7 @@ async function showList() {
         for (const t of s.tags) tg.append(el('span', 'tag-small', t));
         a.append(tg);
       }
-      li.append(a);
+      li.append(a, star);
       ul.append(li);
     }
   };
@@ -798,6 +830,33 @@ function setlistBar(set, index, songsById) {
   return bar;
 }
 
+// Star that marks a song as a favorite. Not counted as an edit of the song.
+function favoriteButton(song, onChange) {
+  const b = el('button', 'fav');
+  const draw = () => {
+    b.textContent = song.favorite ? '★' : '☆';
+    b.setAttribute('aria-pressed', String(!!song.favorite));
+    b.setAttribute('aria-label', song.favorite ? 'Remove from favorites' : 'Add to favorites');
+    b.title = b.getAttribute('aria-label');
+  };
+  b.onclick = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (song.favorite) delete song.favorite;
+    else song.favorite = true;
+    draw();
+    const cur = await getSong(song.id);
+    if (cur) {
+      if (song.favorite) cur.favorite = true;
+      else delete cur.favorite;
+      await putSong(cur);
+    }
+    onChange?.();
+  };
+  draw();
+  return b;
+}
+
 async function showSong(id, setCtx = null) {
   const song = await getSong(id);
   if (!song) { location.hash = setCtx ? '#/set/' + setCtx.set.id : '#/'; return; }
@@ -810,8 +869,14 @@ async function showSong(id, setCtx = null) {
 
   if (setCtx) view.append(setlistBar(setCtx.set, setCtx.index, setCtx.songsById));
 
+  // Remembered for the Recent list.
+  song.openedAt = Date.now();
+  putSong(song);
+
   const head = el('div', 'song-head');
-  head.append(el('h2', null, song.title));
+  const h2 = el('h2', null, song.title);
+  h2.append(' ', favoriteButton(song));
+  head.append(h2);
   if (song.artist) head.append(el('div', 'artist', song.artist));
   const chips = el('div');
   head.append(chips);
@@ -885,6 +950,20 @@ async function showSong(id, setCtx = null) {
         draw();
       })
     );
+  }
+
+  // Keep the screen on while this song is open (auto-scroll does it anyway while running).
+  if (wakeLockSupported()) {
+    keepScreenOn('song', settings.screenOn);
+    onLeave(() => keepScreenOn('song', false));
+    const t = toggle('Screen on', settings.screenOn, (v) => {
+      settings.screenOn = v;
+      saveSettings();
+      keepScreenOn('song', v);
+      toast(v ? 'The screen stays on while a song is open' : 'The screen turns off as usual');
+    });
+    t.title = 'Keep the screen on while a song is open';
+    tools.append(t);
   }
 
   tools.append(el('span', 'spacer'));

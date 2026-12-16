@@ -417,8 +417,20 @@ span.step-label { min-width: 3.5em; text-align: center; color: var(--muted); fon
 .as-speed-box { display: inline-flex; align-items: center; }
 .as-step { border: 0; background: none; font-size: 22px; min-width: 40px; padding: 4px 8px; }
 .as-speed { min-width: 1.4em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-.autoscroll:not(.running) .as-speed-box { display: none; }
-.autoscroll:not(.running) { padding: 4px; }
+.as-slider { width: clamp(90px, 28vw, 180px); accent-color: var(--accent); margin: 0 2px; }
+.as-speed { min-width: 2.2em; }
+.as-step { min-width: 34px; padding: 4px 6px; }
+
+/* Library: All / Favorites / Recent */
+.view-switch { display: flex; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.view-switch button { flex: 1; border: 0; border-radius: 0; min-height: 40px; background: none; }
+.view-switch button + button { border-left: 1px solid var(--line); }
+.view-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+.song-list li { display: flex; align-items: center; }
+.song-list li > a { flex: 1; min-width: 0; }
+button.fav { border: 0; background: none; font-size: 22px; line-height: 1; min-width: 44px; min-height: 44px; padding: 4px; color: var(--muted); }
+button.fav[aria-pressed="true"] { color: #f2b01e; }
+.song-head h2 button.fav { vertical-align: middle; min-height: 36px; font-size: 24px; }
 
 /* Setlists */
 .set-list { list-style: none; margin: 0; padding: 0; }
