@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline and receives songs shared
 // from Android's share menu.
 
-const CACHE = 'songbook-v4';
+const CACHE = 'songbook-v5';
 const SHELL = [
   './',
   'index.html',
@@ -93,9 +93,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  // Network first, so updates show up; cache when offline.
+  // Network first, so updates show up; cache when offline. "no-cache" makes
+  // the browser check with the server instead of using its own copy, which
+  // GitHub Pages lets it keep for 10 minutes.
+  const big = url.pathname.includes('/vendor/');
   event.respondWith(
-    fetch(req)
+    fetch(req, big ? {} : { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
