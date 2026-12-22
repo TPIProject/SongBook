@@ -8,7 +8,7 @@ import {
 } from './store.js';
 import {
   searchSongs, allTags, addTag, removeTag, buildExport, exportFileName, parseExport, planImport,
-  fileKind, titleFromFileName, formatSize, moveItem, recentSongs,
+  fileKind, titleFromFileName, formatSize, moveItem, recentSongs, allArtists, artistKey,
 } from './library.js';
 import { transposeSong, stepsLabel, clampSteps } from './music.js';
 import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
@@ -230,7 +230,16 @@ fileInput.addEventListener('change', async () => {
 // ---------- Library: songs and setlists ----------
 
 // What the library screen shows; kept while you open a song and come back.
-const listState = { q: '', tag: null, scroll: 0 };
+const listState = { q: '', tag: null, artistQ: '' };
+
+// Where you were in a list (by its address) when you opened something from it.
+const savedScroll = new Map();
+function restoreScroll() {
+  if (prevHash === lastHash) return; // the same screen drawn again, e.g. after an import
+  const key = location.hash || '#/';
+  window.scrollTo(0, savedScroll.get(key) || 0);
+  savedScroll.delete(key);
+}
 
 function libraryTabs(active) {
   const nav = el('nav', 'tabs');
@@ -240,8 +249,36 @@ function libraryTabs(active) {
     if (key === active) a.setAttribute('aria-current', 'page');
     return a;
   };
-  nav.append(mk('Songs', '#/', 'songs'), mk('Setlists', '#/sets', 'sets'), mk('Chords', '#/chords', 'chords'));
+  nav.append(mk('Songs', '#/', 'songs'), mk('Artists', '#/artists', 'artists'), mk('Setlists', '#/sets', 'sets'), mk('Chords', '#/chords', 'chords'));
   return nav;
+}
+
+/** One song in a list: title, file badges, artist, tags and the favorite star. */
+function songItem(s, fileCount, { snippet = null, showArtist = true, onFavorite } = {}) {
+  const li = el('li');
+  const a = el('a');
+  a.href = '#/song/' + s.id;
+  const titleRow = el('span', 'song-title');
+  titleRow.append(s.title);
+  if (fileCount) {
+    for (const kind of ['gp', 'pdf', 'image']) {
+      if (fileCount[kind]) titleRow.append(' ', el('span', 'file-badge ' + kind, kind === 'gp' ? 'GP' : kind === 'pdf' ? 'PDF' : 'IMG'));
+    }
+  }
+  a.append(titleRow);
+  if (showArtist && s.artist) a.append(el('span', 'song-artist', s.artist));
+  if (snippet) {
+    const sn = el('span', 'snippet');
+    sn.append(snippet.before, el('mark', null, snippet.match), snippet.after);
+    a.append(sn);
+  }
+  if (s.tags?.length) {
+    const tg = el('span', 'song-tags');
+    for (const t of s.tags) tg.append(el('span', 'tag-small', t));
+    a.append(tg);
+  }
+  li.append(a, favoriteButton(s, onFavorite));
+  return li;
 }
 
 async function showList() {
@@ -363,32 +400,10 @@ async function showList() {
       return;
     }
     for (const { song: s, snippet } of results) {
-      const li = el('li');
-      const star = favoriteButton(s, () => { if (settings.listView === 'favorites') drawResults(); });
-      const a = el('a');
-      a.href = '#/song/' + s.id;
-      const titleRow = el('span', 'song-title');
-      titleRow.append(s.title);
-      const c = counts.get(s.id);
-      if (c) {
-        for (const kind of ['gp', 'pdf', 'image']) {
-          if (c[kind]) titleRow.append(' ', el('span', 'file-badge ' + kind, kind === 'gp' ? 'GP' : kind === 'pdf' ? 'PDF' : 'IMG'));
-        }
-      }
-      a.append(titleRow);
-      if (s.artist) a.append(el('span', 'song-artist', s.artist));
-      if (snippet) {
-        const sn = el('span', 'snippet');
-        sn.append(snippet.before, el('mark', null, snippet.match), snippet.after);
-        a.append(sn);
-      }
-      if (s.tags?.length) {
-        const tg = el('span', 'song-tags');
-        for (const t of s.tags) tg.append(el('span', 'tag-small', t));
-        a.append(tg);
-      }
-      li.append(a, star);
-      ul.append(li);
+      ul.append(songItem(s, counts.get(s.id), {
+        snippet,
+        onFavorite: () => { if (settings.listView === 'favorites') drawResults(); },
+      }));
     }
   };
   search.oninput = () => { listState.q = search.value; drawResults(); };
@@ -396,10 +411,81 @@ async function showList() {
 
   view.append(backupPanel(songs));
 
-  if (listState.scroll) {
-    window.scrollTo(0, listState.scroll);
-    listState.scroll = 0;
+  restoreScroll();
+}
+
+// ---------- Artists ----------
+
+const NO_ARTIST = 'No artist';
+const artistHash = (name) => (name ? '#/artist/' + encodeURIComponent(name) : '#/no-artist');
+
+async function showArtists() {
+  setHeader({ title: 'SongBook', back: false });
+  document.body.dataset.screen = 'list';
+  const artists = allArtists(await listSongs());
+  view.replaceChildren(libraryTabs('artists'));
+  if (!artists.length) {
+    view.append(el('p', 'empty', 'No artists yet. Add songs in the Songs tab and their artists will show up here.'));
+    return;
   }
+
+  const search = el('input', 'search');
+  search.type = 'search';
+  search.placeholder = 'Search artists';
+  search.setAttribute('aria-label', 'Search artists');
+  search.autocomplete = 'off';
+  search.value = listState.artistQ;
+  const searchWrap = el('div', 'search-wrap');
+  searchWrap.append(search);
+  const count = el('span', 'count');
+  const bar = el('div', 'list-bar');
+  bar.append(count);
+  const ul = el('ul', 'song-list');
+  view.append(searchWrap, bar, ul);
+
+  const total = artists.filter((a) => a.name).length;
+  const draw = () => {
+    const q = artistKey(listState.artistQ);
+    const found = q ? artists.filter((a) => a.name && artistKey(a.name).includes(q)) : artists;
+    count.textContent = q
+      ? plural(found.length, 'match', 'matches') + ' of ' + total
+      : plural(total, 'artist', 'artists');
+    ul.replaceChildren();
+    if (!found.length) ul.append(el('li', 'no-results', 'No artists match.'));
+    for (const { name, songs } of found) {
+      const li = el('li');
+      const a = el('a');
+      a.href = artistHash(name);
+      a.append(
+        el('span', 'song-title' + (name ? '' : ' muted'), name || NO_ARTIST),
+        el('span', 'song-artist', plural(songs.length, 'song', 'songs'))
+      );
+      li.append(a);
+      ul.append(li);
+    }
+  };
+  search.oninput = () => { listState.artistQ = search.value; draw(); };
+  draw();
+  restoreScroll();
+}
+
+/** All songs of one artist; '' shows the songs without an artist. */
+async function showArtist(name) {
+  const [songs, counts] = await Promise.all([listSongs(), fileCounts()]);
+  const key = artistKey(name);
+  const artist = allArtists(songs).find((a) => artistKey(a.name) === key);
+  // The last song was deleted or moved to another artist.
+  if (!artist) { location.replace('#/artists'); return; }
+  document.body.dataset.screen = 'artist';
+  const title = artist.name || NO_ARTIST;
+  setHeader({ title, back: true });
+  const head = el('div', 'song-head');
+  head.append(el('h2', null, title), el('div', 'artist', plural(artist.songs.length, 'song', 'songs')));
+  const ul = el('ul', 'song-list');
+  for (const s of artist.songs) ul.append(songItem(s, counts.get(s.id), { showArtist: false }));
+  view.replaceChildren(head, ul);
+  if (!artist.name) view.append(el('p', 'muted', 'To add an artist, open a song and tap Edit.'));
+  restoreScroll();
 }
 
 async function showSetlists() {
@@ -897,7 +983,14 @@ async function showSong(id, setCtx = null) {
   const h2 = el('h2', null, song.title);
   h2.append(' ', favoriteButton(song));
   head.append(h2);
-  if (song.artist) head.append(el('div', 'artist', song.artist));
+  if (artistKey(song.artist)) {
+    const by = el('div', 'artist');
+    const link = el('a', null, song.artist);
+    link.href = artistHash(song.artist);
+    link.title = 'All songs by ' + song.artist;
+    by.append(link);
+    head.append(by);
+  }
   const chips = el('div');
   head.append(chips);
   head.append(tagEditor(song));
@@ -1272,8 +1365,8 @@ async function route() {
     leaveGuard = null;
   }
   prevHash = lastHash;
-  if (document.body.dataset.screen === 'list' && lastHash !== hash && /^#\/(song|set\/[^/]+\/)/.test(hash)) {
-    listState.scroll = window.scrollY;
+  if (['list', 'artist'].includes(document.body.dataset.screen) && lastHash !== hash && /^#\/(song|artist|no-artist)(\/|$)/.test(hash)) {
+    savedScroll.set(lastHash, window.scrollY);
   }
   lastHash = hash;
   leaveScreen();
@@ -1282,6 +1375,9 @@ async function route() {
   if ((m = /^\/song\/(.+)$/.exec(path))) await showSong(decodeURIComponent(m[1]));
   else if ((m = /^\/set\/([^/]+)\/(\d+)$/.exec(path))) await showSetSong(decodeURIComponent(m[1]), Number(m[2]));
   else if ((m = /^\/set\/([^/]+)$/.exec(path))) await showSetlist(decodeURIComponent(m[1]));
+  else if (path === '/artists') await showArtists();
+  else if ((m = /^\/artist\/(.+)$/.exec(path))) await showArtist(decodeURIComponent(m[1]));
+  else if (path === '/no-artist') await showArtist('');
   else if (path === '/sets') await showSetlists();
   else if ((m = /^\/file\/(.+)$/.exec(path))) await showFile(decodeURIComponent(m[1]));
   else if ((m = /^\/edit\/(.+)$/.exec(path))) await showEdit(decodeURIComponent(m[1]));

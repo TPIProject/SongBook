@@ -107,7 +107,7 @@ main {
   color: inherit;
   text-decoration: none;
 }
-.song-title { font-size: 17px; }
+.song-title, .song-title.muted { font-size: 17px; }
 .song-artist { color: var(--muted); font-size: 14px; margin-top: 2px; }
 
 button[aria-pressed="true"].tag-chip { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -173,6 +173,7 @@ input.tag-input { font-size: 16px; padding: 4px 10px; min-height: 32px; width: 1
 
 .song-head h2 { margin: 4px 0 2px; font-size: 24px; }
 .song-head .artist { color: var(--muted); }
+.song-head .artist a { color: inherit; text-underline-offset: 3px; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .chip {
   font-size: 13px;
@@ -327,6 +328,7 @@ pre.raw { font-size: calc(var(--song-size, 18px) * 0.8); white-space: pre; }
   margin-bottom: -1px;
 }
 .tab-link[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+@media (max-width: 350px) { .tab-link { padding-inline: 8px; } }
 
 .file-badge {
   display: inline-block;

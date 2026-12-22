@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { songInfo } from '../js/parser.js';
 import {
   normalize, lyricsText, searchSongs, allTags, addTag, removeTag,
-  buildExport, parseExport, planImport, fileKind, titleFromFileName, moveItem, recentSongs,
+  buildExport, parseExport, planImport, fileKind, titleFromFileName, moveItem, recentSongs, allArtists, artistKey,
 } from '../js/library.js';
 
 const song = (id, title, artist, text, extra = {}) => ({ id, title, artist, text, tags: [], importedAt: 1, ...extra });
@@ -168,4 +168,25 @@ test('backup keeps favorites and opened times, and import only adds them', () =>
   const plan3 = planImport([song('a', 'A', '', 'aa', { favorite: true })], [song('a', 'A2', '', 'aa', { updatedAt: 9 })]);
   assert.equal(plan3.updated, 1);
   assert.equal(plan3.toSave[0].favorite, true);
+});
+
+test('artists: one entry per artist, however it is spelled', () => {
+  const songs = [
+    song('1', 'Zebra', 'Café Band', ''),
+    song('2', 'Apple', ' cafe  band ', ''),
+    song('3', 'Mango', 'Café Band', ''),
+    song('4', 'Loose', '', ''),
+    song('5', 'Песен', 'Щурците', ''),
+    song('6', 'Other', 'AC/DC', ''),
+    song('7', 'Blank', '  ', ''),
+    song('8', 'Missing', undefined, ''),
+  ];
+  assert.deepEqual(allArtists(songs).map((a) => [a.name, a.songs.map((s) => s.id)]), [
+    ['AC/DC', ['6']],
+    ['Café Band', ['2', '3', '1']], // songs by title, the most used spelling as the name
+    ['Щурците', ['5']],
+    ['', ['7', '4', '8']], // songs without an artist last
+  ]);
+  assert.equal(artistKey(' ЩУРЦИТЕ '), artistKey('Щурците'));
+  assert.deepEqual(allArtists([]), []);
 });
