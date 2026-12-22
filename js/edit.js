@@ -3,8 +3,9 @@
 // is tested in Node.
 
 import {
-  parseSong, classifyLines, normalizeLines, metaLine, directive, isChordToken, isTimeToken,
+  parseSong, classifyLines, normalizeLines, metaLine, directive, strumLine, isChordToken, isTimeToken,
 } from './parser.js';
+import { formatStrum } from './strum.js';
 
 // ---------- Header fields ----------
 
@@ -38,7 +39,7 @@ export function splitHeader(text) {
       if (!(k in fields)) fields[k] = d.value;
       continue;
     }
-    if (d && d.value && metaLine(d.name + ': ' + d.value)) { kept.push(l); continue; }
+    if (strumLine(l) || (d && d.value && metaLine(d.name + ': ' + d.value))) { kept.push(l); continue; }
     break;
   }
   const rest = lines.slice(i);
@@ -57,6 +58,34 @@ export function joinHeader(fields, body) {
   const b = String(body ?? '').replace(/\r\n?/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '');
   if (!head.length) return b + (b ? '\n' : '');
   return head.join('\n') + '\n\n' + b + (b ? '\n' : '');
+}
+
+// ---------- Strumming patterns ----------
+
+// Lines as written; only line ends are made the same.
+const rawLines = (text) => String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+
+/** Adds a strumming pattern: after the ones already there, else right after the header. */
+export function addStrum(text, pattern) {
+  const lines = rawLines(text);
+  const { kinds } = classifyLines(text);
+  let at = kinds.lastIndexOf('strum') + 1;
+  if (!at) {
+    for (let i = 0; kinds[i] === 'header'; i++) if (lines[i].trim()) at = i + 1;
+  }
+  // Keep a blank line between the pattern and the song.
+  const gap = lines[at]?.trim() && kinds[at] !== 'header' ? [''] : [];
+  lines.splice(at, 0, formatStrum(pattern), ...gap);
+  return lines.join('\n');
+}
+
+/** Changes the pattern at `index` (as listed in parseSong().strums), or removes it when null. */
+export function setStrum(text, index, pattern) {
+  const lines = rawLines(text);
+  const at = classifyLines(text).kinds.flatMap((k, i) => (k === 'strum' ? [i] : []))[index];
+  if (at == null) return text;
+  lines.splice(at, 1, ...(pattern ? [formatStrum(pattern)] : []));
+  return lines.join('\n');
 }
 
 // ---------- Lines as tokens ----------
@@ -172,7 +201,7 @@ export function editRows(text) {
   while (n && !lines[n - 1].trim()) n--;
   for (let i = 0; i < n; i++) {
     const kind = kinds[i];
-    if (kind === 'header') continue;
+    if (kind === 'header' || kind === 'strum') continue;
     if (kind === 'chords' && pairedChord.has(i)) continue;
     if (kind === 'lyric') {
       const ci = chordFor.has(i) ? chordFor.get(i) : null;

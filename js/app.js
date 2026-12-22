@@ -15,7 +15,9 @@ import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
 import { keepScreenOn, wakeLockSupported } from './wakelock.js';
 import { showEditor } from './editor.js';
 import { chordView } from './chordui.js';
-import { parseChord, QUALITIES } from './chords.js';
+import { parseChord, guitarShapes, shapeMidi, QUALITIES } from './chords.js';
+import { strumPanel } from './strumui.js';
+import { addStrum, setStrum } from './edit.js';
 
 const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
@@ -867,7 +869,8 @@ async function showSong(id, setCtx = null) {
   setHeader({ title: setCtx ? setCtx.set.name : song.title, back: true });
   const files = await listFiles(song.id);
   const original = parseSong(song.text);
-  const hasText = song.text.trim().length > 0;
+  // A song that is only an attachment may still have strumming patterns.
+  const hasText = original.items.length > 0 || (song.text.trim().length > 0 && !original.strums.length);
   view.replaceChildren();
 
   if (setCtx) view.append(setlistBar(setCtx.set, setCtx.index, setCtx.songsById));
@@ -979,7 +982,30 @@ async function showSong(id, setCtx = null) {
     toast('Song deleted');
   }, 'danger'));
 
-  view.append(tools, body);
+  // Strumming patterns are lines in the song text, so changing one is an edit.
+  const strums = strumPanel({
+    strums: original.strums,
+    tempo: parseInt(original.meta.tempo, 10) || null,
+    time: original.meta.time,
+    sections: original.items.filter((it) => it.type === 'section').map((it) => it.label),
+    // Played with the first chord on the page, as transposed.
+    chordNotes: () => {
+      const name = body.querySelector('.chord[data-chord]')?.dataset.chord;
+      const shape = name && parseChord(name) && guitarShapes(parseChord(name))[0];
+      return shape ? shapeMidi(shape.frets) : null;
+    },
+    modal,
+    onChange: async (index, pattern) => {
+      const text = index == null ? addStrum(song.text, pattern) : setStrum(song.text, index, pattern);
+      Object.assign(song, { text, updatedAt: Date.now() });
+      await putSong(song);
+      if (settings.layout === 'text') draw();
+      return parseSong(text).strums;
+    },
+  });
+  onLeave(() => strums.stop());
+
+  view.append(tools, strums.el, body);
   draw();
 
   // Tap a chord to see how to play it.
