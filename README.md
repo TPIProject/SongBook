@@ -68,6 +68,19 @@ line. Chord-only lines (e.g. an intro) are fine too. Supported chord names
 include `C`, `Am`, `F#m7`, `Bb`, `Dsus4`, `Cmaj7`, `Cadd9`, `G/B`, `E7(#9)`,
 `N.C.`.
 
+### Known templates
+
+Files saved from some sites are recognised by their layout when they are
+imported, shared to the app or pasted into the editor. Only the useful parts
+are kept, rewritten in the format above.
+
+- **akordite.com**: `Заглавие` becomes the title, `Изпълнител` the artist, and
+  everything below `--- Текст и акорди ---` the song. The `Източник` (link) and
+  `Изпратил` (sender) lines are left out. `Соло`, `Припев`, `Куплет`… alone on
+  a line become section labels.
+
+To add another one, see `js/templates.js`.
+
 ### Bars
 
 Use `|` to mark bars. Any of these work:
@@ -210,6 +223,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 
 - `index.html`, `css/app.css` – the page
 - `js/parser.js` – reads the song text format (no DOM, tested in Node)
+- `js/templates.js` – recognises known song file layouts (tested in Node)
 - `js/render.js` – draws a parsed song
 - `js/chords.js` – chord notes, guitar shapes and piano keys (tested in Node)
 - `js/chordui.js` – chord diagrams, keyboard and sound
