@@ -151,6 +151,35 @@ export function allTags(songs) {
   return [...map.values()].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' }));
 }
 
+// ---------- Artists ----------
+
+/** The same for every spelling of an artist: case, accents and extra spaces don't matter. */
+export function artistKey(name) {
+  return normalize(name).trim();
+}
+
+/**
+ * All artists with their songs (A to Z), A to Z. The name shown is the most
+ * used spelling. Songs without an artist come last, under the name ''.
+ * @returns {{name: string, songs: object[]}[]}
+ */
+export function allArtists(songs) {
+  const map = new Map();
+  for (const s of sortSongs(songs)) {
+    const key = artistKey(s.artist);
+    let e = map.get(key);
+    if (!e) map.set(key, (e = { spellings: new Map(), songs: [] }));
+    const name = String(s.artist || '').trim().replace(/\s+/g, ' ');
+    e.spellings.set(name, (e.spellings.get(name) || 0) + 1);
+    e.songs.push(s);
+  }
+  return [...map.values()]
+    .map((e) => ({ name: [...e.spellings].sort((a, b) => b[1] - a[1])[0][0], songs: e.songs }))
+    .sort((a, b) => !a.name - !b.name || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+
+// ---------- Editing tags ----------
+
 export function addTag(song, tag) {
   const t = String(tag || '').trim().replace(/^#/, '').replace(/\s+/g, ' ');
   const tags = song.tags || [];

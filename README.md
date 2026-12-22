@@ -30,6 +30,10 @@ No build step and no dependencies: plain HTML, CSS and JavaScript modules.
   a tag above the library list to show only those songs. A `Tags: rock, slow`
   line in the file header adds tags on import.
 - **Sort** by title, artist or recently added.
+- **Artists** tab next to Songs: every artist with their number of songs. Tap
+  one for a page with all their songs; the artist's name on a song's page opens
+  the same page. Different upper/lower case or accents count as one artist.
+  Songs without an artist are together at the end of the list.
 - **Backup**: **Export library** saves every song (text, tags) to one
   `songbook-library-YYYY-MM-DD.json` file. **Import backup** reads such a file
   on this or another device. Nothing is deleted on import: new songs are
@@ -205,7 +209,7 @@ it like this:
 
 ## Chord finder
 
-- The **Chords** tab next to Songs and Setlists. Type any chord (`F#m7`,
+- The **Chords** tab at the top of the library. Type any chord (`F#m7`,
   `Bbmaj7/D`, `Asus4`, `C(add9)`, `Bø` …) or tap a root and a kind.
 - **Guitar** shows up to 8 shapes in standard tuning, from open chords up the
   neck, with barres, muted (×) and open (○) strings and the note on each
