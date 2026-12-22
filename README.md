@@ -79,6 +79,13 @@ are kept, rewritten in the format above.
   `Изпратил` (sender) lines are left out. `Соло`, `Припев`, `Куплет`… alone on
   a line become section labels.
 
+- **Ultimate Guitar PDF** (the site's *Download PDF*): these hold only pictures
+  of the pages, so the print is read by comparing it with the fonts the site
+  uses. This happens on the device and works offline. Title, artist, chords,
+  lyrics, tabs and strumming patterns (as `{strum: …}` lines) are taken; words
+  like *Ukulele* or *Chords* after the title are left out. The PDF is attached
+  to the song too, to compare with. Any other PDF is just attached.
+
 To add another one, see `js/templates.js`.
 
 ### Bars
@@ -224,6 +231,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `index.html`, `css/app.css` – the page
 - `js/parser.js` – reads the song text format (no DOM, tested in Node)
 - `js/templates.js` – recognises known song file layouts (tested in Node)
+- `js/pdfsong.js`, `js/sheetreader.js` – read the print off Ultimate Guitar PDFs
 - `js/render.js` – draws a parsed song
 - `js/chords.js` – chord notes, guitar shapes and piano keys (tested in Node)
 - `js/chordui.js` – chord diagrams, keyboard and sound
@@ -234,6 +242,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `js/music.js` – transposing (tested in Node)
 - `js/autoscroll.js`, `js/viewers.js` – auto-scroll and the attachment viewers
 - `vendor/` – alphaTab (MPL-2.0, with the Bravura font and Sonivox sound
-  font) and pdf.js (Apache-2.0), loaded only when an attachment is opened
+  font) and pdf.js (Apache-2.0), loaded only when an attachment is opened;
+  Roboto Mono and Open Sans (OFL), used only to read song PDFs
 - `sw.js`, `manifest.webmanifest`, `icons/` – install and offline support
 - `samples/` – example songs
