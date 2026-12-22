@@ -1,4 +1,5 @@
 import { parseSong, songInfo } from './parser.js';
+import { applyTemplate } from './templates.js';
 import { renderSong, prettyChord } from './render.js';
 import {
   listSongs, getSong, putSong, putSongs, deleteSong, newId, takeInbox, askPersistent,
@@ -179,7 +180,7 @@ async function importFiles(files) {
       added.push(song);
       continue;
     }
-    const text = await readText(file);
+    const text = applyTemplate(await readText(file));
     const info = songInfo(text, file.name);
     const song = { id: newId(), ...info, text, fileName: file.name, importedAt: now };
     await putSong(song);
@@ -1038,8 +1039,9 @@ async function showEdit(id) {
     modal,
     toast,
     prefs: settings.editor,
-    onSave: async (text) => {
+    onSave: async (typed) => {
       saveSettings();
+      const text = applyTemplate(typed); // a whole file may have been pasted in
       if (isNew && !text.trim()) { toast('Nothing to save yet'); return; }
       const info = songInfo(text, song.fileName || '');
       const tags = [...(song.tags || [])];
