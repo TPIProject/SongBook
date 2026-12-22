@@ -3,6 +3,8 @@
 // list of items the viewer can render. No DOM access here, so it runs in Node
 // for tests as well as in the browser.
 
+import { parseStrum } from './strum.js';
+
 const META_KEYS = {
   title: 'title', t: 'title',
   artist: 'artist', a: 'artist', subtitle: 'artist', st: 'artist',
@@ -83,6 +85,12 @@ export function directive(line) {
   const m = /^\s*\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}\s*$/i.exec(line);
   if (!m) return null;
   return { name: m[1].toLowerCase(), value: (m[2] || '').trim() };
+}
+
+/** The strumming pattern on a "{strum: ...}" line, or null. */
+export function strumLine(line) {
+  const d = directive(line);
+  return d && (d.name === 'strum' || d.name === 'strumming') ? parseStrum(d.value) : null;
 }
 
 // Chords on a line, with their column.
@@ -264,7 +272,7 @@ export function normalizeLines(text) {
 /**
  * What each line of a song is, read the same way parseSong reads it. Used by
  * the editor. kinds[i] is one of: header, blank, section, chords, lyric, tab,
- * time, directive. chordFor maps a lyric line to the chord line above it.
+ * time, strum, directive. chordFor maps a lyric line to the chord line above it.
  */
 export function classifyLines(text) {
   const lines = normalizeLines(text);
@@ -275,6 +283,7 @@ export function classifyLines(text) {
     const l = lines[i];
     const d = directive(l);
     if (!l.trim() || metaLine(l) || (d && META_KEYS[d.name] && d.value)) { kinds[i++] = 'header'; continue; }
+    if (strumLine(l)) { kinds[i++] = 'strum'; continue; }
     break;
   }
   let inTab = false;
@@ -288,6 +297,7 @@ export function classifyLines(text) {
     }
     if (inTab || isTabLine(line)) { kinds[i] = 'tab'; continue; }
     if (!line.trim()) { kinds[i] = 'blank'; continue; }
+    if (strumLine(line)) { kinds[i] = 'strum'; continue; }
     if (d) { kinds[i] = META_KEYS[d.name] === 'time' && isTimeToken(d.value) ? 'time' : 'directive'; continue; }
     const m = metaLine(line);
     if (m && m.key === 'time' && isTimeToken(m.value)) { kinds[i] = 'time'; continue; }
@@ -311,13 +321,14 @@ export function classifyLines(text) {
 /**
  * Parses song text.
  * @param {string} text
- * @returns {{meta: Record<string,string>, items: object[], hasBars: boolean, hasChords: boolean}}
+ * @returns {{meta: Record<string,string>, items: object[], strums: object[], hasBars: boolean, hasChords: boolean}}
  */
 export function parseSong(text) {
   const lines = normalizeLines(text);
 
   const meta = {};
   const items = [];
+  const strums = [];
   let i = 0;
 
   // Header: "Key: value" lines (and blank lines) at the very top.
@@ -328,6 +339,8 @@ export function parseSong(text) {
     const d = directive(l);
     if (m) { meta[m.key] = m.value; i++; continue; }
     if (d && META_KEYS[d.name] && d.value) { meta[META_KEYS[d.name]] = d.value; i++; continue; }
+    const strum = strumLine(l);
+    if (strum) { strums.push(strum); i++; continue; }
     break;
   }
 
@@ -364,6 +377,8 @@ export function parseSong(text) {
     if (!line.trim()) { items.push({ type: 'blank' }); continue; }
 
     if (d) {
+      const strum = strumLine(line);
+      if (strum) { strums.push(strum); continue; }
       if (META_KEYS[d.name] === 'time' && isTimeToken(d.value)) { setTime(d.value); continue; }
       if (META_KEYS[d.name]) { if (!meta[META_KEYS[d.name]]) meta[META_KEYS[d.name]] = d.value; continue; }
       if (['c', 'comment', 'ci', 'comment_italic'].includes(d.name)) { items.push({ type: 'comment', text: d.value }); continue; }
@@ -423,7 +438,7 @@ export function parseSong(text) {
   }
   while (out.length && out[out.length - 1].type === 'blank') out.pop();
 
-  return { meta, items: out, hasBars, hasChords };
+  return { meta, items: out, strums, hasBars, hasChords };
 }
 
 // Title and artist for the library, falling back to the file name

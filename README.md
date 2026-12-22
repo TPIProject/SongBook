@@ -216,6 +216,26 @@ it like this:
 - Shapes are worked out on the device (`js/chords.js`), so it all works
   offline and knows every root and kind, not just a fixed list.
 
+## Strumming patterns
+
+- A song can have one or more strumming patterns, shown above the song as
+  arrows over the count. **+ Strumming pattern** on a song's page adds one,
+  **Edit** changes or removes it.
+- ▶ loops the pattern with the song's first chord and a click on every beat,
+  and lights up the current step. `−` / `+` change the playing speed for
+  practice (not saved); tap the number to go back.
+- In the editor, tap a step to go through down, up, muted and nothing. Beats
+  can be divided into eighths, triplets or sixteenths.
+- A pattern is one line in the song text, so it is exported and imported with
+  the song:
+
+```
+{strum: Intro / Verse | 102 bpm | D-D- -UDU D-D- -UDU}
+```
+
+  Name and tempo are optional. Each group is one beat and its length is how the
+  beat is divided: `D` down, `U` up, `x` muted, `-` nothing.
+
 ## Running it
 
 ```
@@ -235,6 +255,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `js/render.js` – draws a parsed song
 - `js/chords.js` – chord notes, guitar shapes and piano keys (tested in Node)
 - `js/chordui.js` – chord diagrams, keyboard and sound
+- `js/strum.js` – strumming pattern text and steps (tested in Node); `js/strumui.js` – arrows, playing, editor
 - `js/store.js` – on-device storage (IndexedDB)
 - `js/app.js` – screens, import, setlists, settings
 - `js/edit.js` – editing on the song text (tested in Node); `js/editor.js` – the editor screen

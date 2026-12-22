@@ -22,6 +22,8 @@ const SHELL = [
   'js/editor.js',
   'js/chords.js',
   'js/chordui.js',
+  'js/strum.js',
+  'js/strumui.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
