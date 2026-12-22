@@ -648,3 +648,45 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.5); }
 .key-dot { fill: var(--accent); }
 .key-dot.root { fill: var(--chord); }
 .key-name { fill: #fff; font-size: 8px; font-weight: 700; }
+
+/* ---------- Strumming patterns ---------- */
+
+.strums { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; }
+.strum {
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.st-name { font-weight: 600; font-size: 14px; margin: 0 0 6px 2px; }
+.st-pattern { --step: clamp(16px, 5vw, 24px); display: flex; flex-wrap: wrap; gap: 8px 4px; }
+.st-beat { display: flex; border-bottom: 2px solid var(--bar-line); }
+.st-beat.div4 { border-bottom: 5px double var(--bar-line); }
+.st-step {
+  width: var(--step);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 4px;
+}
+.st-step.now { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.st-stroke { height: 28px; display: flex; align-items: center; }
+.st-stroke svg { width: 13px; height: 26px; fill: none; stroke: var(--chord); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.st-count { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.st-count.on-beat { color: var(--text); font-weight: 700; }
+.st-controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.st-controls .spacer { flex: 1; margin-left: -8px; }
+.st-controls .group button, .st-edit { padding: 8px 10px; }
+.st-play { flex: none; width: 44px; padding: 0; background: var(--accent); border-color: var(--accent); color: #fff; }
+.st-controls .group .st-bpm { min-width: 5.2em; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.st-bpm.active { color: var(--chord); font-weight: 700; }
+
+/* In the editor the steps are buttons, a bar of eighths or two beats of sixteenths per row on a phone. */
+.st-pattern.editing { --step: clamp(32px, 8.8vw, 40px); gap: 8px; }
+.st-pattern.editing .st-step { background: none; border-color: var(--line); padding: 6px 0 2px; min-height: 58px; }
+.st-pattern.editing .st-step.now { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.chord-input.st-bpm-input { width: 5.5em; }
+.st-preset { display: inline-flex; gap: 2px; }
+.st-preset .st-stroke { height: 20px; min-width: 9px; }
+.st-preset .st-stroke svg { width: 9px; height: 18px; }

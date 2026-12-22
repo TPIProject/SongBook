@@ -3,9 +3,11 @@
 
 import {
   FIELDS, splitHeader, joinHeader, editRows, setChord, toggleBar, setTimeBefore, setTimeLine, timeOf,
-  usedChords, layoutTokens, isChordToken, isTimeToken,
+  usedChords, layoutTokens, addStrum, isChordToken, isTimeToken,
 } from './edit.js';
 import { prettyChord } from './render.js';
+import { editStrum } from './strumui.js';
+import { parseSong } from './parser.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -149,6 +151,18 @@ export function showEditor(view, { song, onSave, modal, toast, prefs, isNew }) {
       button('Time change', async () => {
         const t = await pickTime('Time change');
         if (t) atLineStart('{time: ' + t + '}');
+      }),
+      button('Strumming', async () => {
+        const { items } = parseSong(body);
+        const pattern = await editStrum(modal, {
+          time: fields.time,
+          tempo: parseInt(fields.tempo, 10) || null,
+          sections: items.filter((it) => it.type === 'section').map((it) => it.label),
+        });
+        if (!pattern) return;
+        body = ta.value = addStrum(body, pattern);
+        undo.length = 0;
+        fit();
       }),
       button('Tab block', () => atLineStart('{start_of_tab}\ne|----------------|\nB|----------------|\nG|----------------|\nD|----------------|\nA|----------------|\nE|----------------|\n{end_of_tab}'))
     );

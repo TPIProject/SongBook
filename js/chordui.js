@@ -24,11 +24,17 @@ const pretty = (n) => n.replace(/#/g, '♯').replace(/b/g, '♭');
 // ---------- Sound ----------
 
 let audio = null;
+/** The app's one audio context, ready to play. Call it from a tap. */
+export function audioContext() {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+
 /** Plays MIDI notes; strum spreads them out like a guitar. */
 export function playNotes(midis, { strum = 0 } = {}) {
   try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
+    audioContext();
     const now = audio.currentTime + 0.02;
     const master = audio.createGain();
     master.gain.value = 0.5 / Math.max(3, midis.length);
