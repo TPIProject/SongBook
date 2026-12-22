@@ -26,7 +26,7 @@ function loadAlphaTab() {
 }
 
 let pdfjsPromise = null;
-function loadPdfjs() {
+export function loadPdfjs() {
   if (!pdfjsPromise) {
     pdfjsPromise = import(vendor('pdfjs/pdf.min.mjs')).then((lib) => {
       lib.GlobalWorkerOptions.workerSrc = vendor('pdfjs/pdf.worker.min.mjs');
@@ -188,7 +188,8 @@ export async function showPdf(container, tools, blob) {
   const status = el('div', 'viewer-status', 'Loading PDF…');
   container.append(status);
   const pdfjs = await loadPdfjs();
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+  const doc = await task.promise;
   status.remove();
 
   const pagesBox = el('div', 'pdf-pages');
@@ -259,7 +260,7 @@ export async function showPdf(container, tools, blob) {
   return () => {
     io.disconnect();
     removeEventListener('resize', onResize);
-    doc.destroy();
+    task.destroy();
   };
 }
 

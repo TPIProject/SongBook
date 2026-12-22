@@ -44,6 +44,44 @@ function readAkordite(lines) {
   return { title: header['заглавие'], artist: header['изпълнител'] || '', body };
 }
 
+/**
+ * Ultimate Guitar PDF pages, after js/pdfsong.js has read the print off them.
+ * @param {{title:string, artist:string, strums:{name:string,bpm:number|null,beats:string[][]}[],
+ *   pages:{text:string, gap:number}[][]}} sheet gap is the number of blank lines above a line
+ */
+export function sheetText({ title, artist, strums = [], pages }) {
+  const head = [`Title: ${title.replace(SHEET_KIND, '')}`];
+  if (artist) head.push(`Artist: ${artist}`);
+  for (const s of strums) {
+    const parts = [s.name, s.bpm ? `${s.bpm} bpm` : '', s.beats.map((b) => b.join('')).join(' ')];
+    head.push(`{strum: ${parts.filter(Boolean).join(' | ')}}`);
+  }
+
+  const body = [];
+  let inTab = false;
+  const endTab = () => { if (inTab) body.push('{end_of_tab}'); inTab = false; };
+  for (const page of pages) {
+    page.forEach((line, i) => {
+      // "[Pre-chorus] (strum once)" is one label.
+      const text = line.text.replace(/^\[([^\]]+)\]\s+\(([^()]*)\)$/, '[$1 ($2)]');
+      const tab = TAB_STAFF.test(text);
+      if (!tab || line.gap) endTab();
+      // A blank line lost between two pages can only be told by a new section.
+      if (line.gap || (i === 0 && /^\[/.test(text))) body.push('');
+      // Marked as a tab, so that notes written next to the staff stay with it.
+      if (tab && !inTab) { body.push('{start_of_tab}'); inTab = true; }
+      body.push(text);
+    });
+  }
+  endTab();
+  return `${head.join('\n')}\n\n${body.join('\n').replace(/^\n+/, '')}\n`;
+}
+
+// "Riptide Ukulele", "Riptide Chords": the site adds what kind of
+// sheet it is, always one word.
+const SHEET_KIND = /(?<=\S)\s+(?:chords|tabs?|ukulele|bass|drums?)$/i;
+const TAB_STAFF = /^\s*[A-Ga-g][#b]?\|[-\d]/;
+
 const TEMPLATES = [readAkordite];
 
 /** Song text in the app's own format; text in no known layout is returned as is. */

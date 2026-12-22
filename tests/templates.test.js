@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyTemplate } from '../js/templates.js';
+import { applyTemplate, sheetText } from '../js/templates.js';
 import { parseSong, songInfo } from '../js/parser.js';
 
 const AKORDITE = [
@@ -49,4 +49,56 @@ test('applying a template twice changes nothing more', () => {
 test('other files are left exactly as they are', () => {
   for (const t of ['', 'Title: A\r\n\r\nC\r\nla  \r\n', 'Заглавие: само това\n\nC\nла', 'G\nИзпратил: x\n--- a ---'])
     assert.equal(applyTemplate(t), t);
+});
+
+test('Ultimate Guitar PDF: lines read off the pages become a song', () => {
+  const l = (text, gap = 0) => ({ text, gap });
+  const text = sheetText({
+    title: 'Paper Boats Ukulele',
+    artist: 'Someone',
+    strums: [
+      { name: 'Verse', bpm: 102, beats: [['D', '-', 'D', '-'], ['-', 'U', 'D', 'U']] },
+      { name: '', bpm: null, beats: [['D', 'U']] },
+    ],
+    pages: [
+      [l('[Verse 1]'), l('Am   G'), l('La la la'), l('    C')],
+      [l('La la'), l('[Solo] (slowly)', 1), l('A|-----0-3-----| x4', 1), l('E|-------------|   h = hammer on'), l('Am', 1), l('La')],
+      [l('[Chorus]'), l('C'), l('La')],
+    ],
+  });
+  assert.equal(text, `Title: Paper Boats
+Artist: Someone
+{strum: Verse | 102 bpm | D-D- -UDU}
+{strum: DU}
+
+[Verse 1]
+Am   G
+La la la
+    C
+La la
+
+[Solo (slowly)]
+
+{start_of_tab}
+A|-----0-3-----| x4
+E|-------------|   h = hammer on
+{end_of_tab}
+
+Am
+La
+
+[Chorus]
+C
+La
+`);
+  assert.deepEqual(songInfo(text), { title: 'Paper Boats', artist: 'Someone', tags: [] });
+  assert.equal(parseSong(text).items.filter((i) => i.type === 'tab').length, 1);
+});
+
+test('Ultimate Guitar PDF: a title that is only a sheet word is kept', () => {
+  const title = (t) => sheetText({ title: t, artist: '', pages: [] }).split('\n')[0];
+  assert.equal(title('Chords'), 'Title: Chords');
+  assert.equal(title('Riptide Chords'), 'Title: Riptide');
+  assert.equal(title('Black Tab'), 'Title: Black');
+  assert.equal(title('All About That Bass Tab'), 'Title: All About That Bass');
 });

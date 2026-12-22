@@ -168,6 +168,18 @@ function fileRecord(file, songId) {
   };
 }
 
+// The song text of a PDF in a known layout, or ''.
+async function readPdf(file) {
+  toast('Reading PDF…');
+  try {
+    const { readPdfSong } = await import('./pdfsong.js');
+    return (await readPdfSong(file)) || '';
+  } catch (e) {
+    console.warn('PDF not read as a song', e);
+    return '';
+  }
+}
+
 // Text files become songs. Guitar Pro files, PDFs and pictures become a song
 // named after the file, with the file attached.
 async function importFiles(files) {
@@ -175,8 +187,10 @@ async function importFiles(files) {
   for (const file of files) {
     const now = Date.now();
     if (fileKind(file.name, file.type)) {
-      const { title, artist } = titleFromFileName(file.name);
-      const song = { id: newId(), title, artist, tags: [], text: '', fileName: file.name, importedAt: now };
+      // A PDF in a known layout becomes a song with text; it is attached as well.
+      const text = fileKind(file.name, file.type) === 'pdf' ? await readPdf(file) : '';
+      const info = text ? songInfo(text, file.name) : { ...titleFromFileName(file.name), tags: [] };
+      const song = { id: newId(), ...info, text, fileName: file.name, importedAt: now };
       await putSong(song);
       await putFile(fileRecord(file, song.id));
       added.push(song);

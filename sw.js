@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline and receives songs shared
 // from Android's share menu.
 
-const CACHE = 'songbook-v10';
+const CACHE = 'songbook-v11';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,8 @@ const SHELL = [
   'js/app.js',
   'js/parser.js',
   'js/templates.js',
+  'js/pdfsong.js',
+  'js/sheetreader.js',
   'js/render.js',
   'js/store.js',
   'js/library.js',
@@ -30,7 +32,8 @@ const SHELL = [
   'samples/waltz-in-bars.txt',
 ];
 
-// The Guitar Pro and PDF viewers (about 5 MB). Cached after install without
+// The Guitar Pro and PDF viewers (about 5 MB) and the fonts used to read song
+// PDFs. Cached after install without
 // holding it up, so attachments open offline too.
 const VIEWERS = [
   'vendor/alphatab/alphaTab.min.js',
@@ -39,6 +42,18 @@ const VIEWERS = [
   'vendor/alphatab/soundfont/sonivox.sf2',
   'vendor/pdfjs/pdf.min.mjs',
   'vendor/pdfjs/pdf.worker.min.mjs',
+  'vendor/fonts/roboto-mono-latin-400-normal.woff2',
+  'vendor/fonts/roboto-mono-latin-700-normal.woff2',
+  'vendor/fonts/roboto-mono-latin-ext-400-normal.woff2',
+  'vendor/fonts/roboto-mono-latin-ext-700-normal.woff2',
+  'vendor/fonts/roboto-mono-cyrillic-400-normal.woff2',
+  'vendor/fonts/roboto-mono-cyrillic-700-normal.woff2',
+  'vendor/fonts/open-sans-latin-400-normal.woff2',
+  'vendor/fonts/open-sans-latin-600-normal.woff2',
+  'vendor/fonts/open-sans-latin-ext-400-normal.woff2',
+  'vendor/fonts/open-sans-latin-ext-600-normal.woff2',
+  'vendor/fonts/open-sans-cyrillic-400-normal.woff2',
+  'vendor/fonts/open-sans-cyrillic-600-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {
