@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline and receives songs shared
 // from Android's share menu.
 
-const CACHE = 'songbook-v14';
+const CACHE = 'songbook-v15';
 const SHELL = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const SHELL = [
   'js/pdfsong.js',
   'js/sheetreader.js',
   'js/render.js',
+  'js/chart.js',
   'js/store.js',
   'js/library.js',
   'js/music.js',

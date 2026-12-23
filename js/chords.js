@@ -58,7 +58,7 @@ const ALIASES = {
   M9: 'maj9', Maj9: 'maj9', min9: 'm9', '-9': 'm9', min11: 'm11', '-11': 'm11',
   o: 'dim', '°': 'dim', o7: 'dim7', '°7': 'dim7', ø: 'm7b5', ø7: 'm7b5', 'm7-5': 'm7b5', min7b5: 'm7b5', '-7b5': 'm7b5',
   '+': 'aug', '+5': 'aug', '#5': 'aug', '7+': '7#5', '+7': '7#5', aug7: '7#5', '7+5': '7#5', '7-5': '7b5',
-  '7-9': '7b9', '7+9': '7#9', mM7: 'mMaj7', mmaj7: 'mMaj7', minmaj7: 'mMaj7', 'm(maj7)': 'mMaj7', '-maj7': 'mMaj7',
+  '7-9': '7b9', '7+9': '7#9', mM7: 'mMaj7', mmaj7: 'mMaj7', minmaj7: 'mMaj7', 'm(maj7)': 'mMaj7', '-maj7': 'mMaj7', '-Δ7': 'mMaj7', 'mΔ7': 'mMaj7',
 };
 
 function normAccidentals(s) {

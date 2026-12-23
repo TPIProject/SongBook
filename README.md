@@ -21,6 +21,18 @@ No build step and no dependencies: plain HTML, CSS and JavaScript modules.
 - Text size buttons, an **Original text** view, light and dark themes, works
   offline.
 
+### Chords only
+
+Songs with labelled sections (`[Intro]`, `[Verse]`, `[A]`…) have a **Chords
+only** button: the sections one under the other, four bars to a row, without
+lyrics or tabs. It follows Transpose and the text size, and it stays on for
+other songs until you turn it off.
+
+- The bars are the ones marked with `|`. Chords without bar lines get a bar
+  each, and a note on top says so.
+- A section written without chords (`[Chorus]` the second time, or `[Verse 2]`)
+  takes them from the earlier section of the same name, and says so.
+
 ## Library (step 2)
 
 - **Search** box on the library screen. It looks in titles, artists, albums,
@@ -71,7 +83,8 @@ Carry what I cannot hold
 file name is used; a file called `Artist - Title.txt` fills in both.
 
 **Sections.** `[Verse 1]`, `[Chorus]`, `[Bridge]`… on their own line, or plain
-`Verse:`, `Chorus:`, `Intro`, `Outro`, `Solo`….
+`Verse:`, `Chorus:`, `Intro`, `Outro`, `Solo`…. Letters work too: `[A]`, `[B]`,
+`A:` or `Section A`.
 
 **Chords above lyrics.** A line made only of chords is placed over the next
 line. Chord-only lines (e.g. an intro) are fine too. Supported chord names
@@ -131,6 +144,13 @@ Bars only in the lyrics: each chord goes to the bar it is written over.
 
 Chords only, e.g. for an intro or solo. Use `%` for "repeat the previous bar"
 and `|:` … `:|` for repeat signs.
+
+First and second endings: write `1.` and `2.` at the start of their bars, on
+the chord line.
+
+```
+|: Cmaj7 Am7 | Dm7 G7 | 1. Em7 A7 :| 2. C6 |
+```
 
 ### Time signatures
 
@@ -264,6 +284,7 @@ GitHub Pages (see `.github/workflows/pages.yml`), Netlify or Cloudflare Pages.
 - `js/templates.js` – recognises known song file layouts (tested in Node)
 - `js/pdfsong.js`, `js/sheetreader.js` – read the print off Ultimate Guitar PDFs
 - `js/render.js` – draws a parsed song
+- `js/chart.js` – the chords-only chart (tested in Node)
 - `js/chords.js` – chord notes, guitar shapes and piano keys (tested in Node)
 - `js/chordui.js` – chord diagrams, keyboard and sound
 - `js/strum.js` – strumming pattern text and steps (tested in Node); `js/strumui.js` – arrows, playing, editor

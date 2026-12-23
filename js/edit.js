@@ -176,6 +176,7 @@ export function canonicalPair(chordLine, lyricLine) {
     }
     // A time signature goes over blank room at the start of the bar.
     if (bar.time) { tokens.push({ text: bar.time, pos: lyric.length }); lyric += ' '.repeat(bar.time.length + 1); }
+    if (bar.ending) { tokens.push({ text: bar.ending + '.', pos: lyric.length }); lyric += '   '; }
     const start = lyric.length;
     let text = bar.lyric || '';
     for (const c of bar.chords) tokens.push({ text: c.name, pos: start + c.pos });
