@@ -94,9 +94,9 @@ test('tab blocks', () => {
 });
 
 test('title from file name', () => {
-  assert.deepEqual(songInfo('la la', 'Oasis - Wonderwall.txt'), { title: 'Wonderwall', artist: 'Oasis', tags: [] });
-  assert.deepEqual(songInfo('Title: X\nla', 'whatever.txt'), { title: 'X', artist: '', tags: [] });
-  assert.deepEqual(songInfo('la', 'Моята песен.txt'), { title: 'Моята песен', artist: '', tags: [] });
+  assert.deepEqual(songInfo('la la', 'Oasis - Wonderwall.txt'), { title: 'Wonderwall', artist: 'Oasis', album: '', tags: [] });
+  assert.deepEqual(songInfo('Title: X\nla', 'whatever.txt'), { title: 'X', artist: '', album: '', tags: [] });
+  assert.deepEqual(songInfo('la', 'Моята песен.txt'), { title: 'Моята песен', artist: '', album: '', tags: [] });
 });
 
 test('Cyrillic lyrics are not chords', () => {

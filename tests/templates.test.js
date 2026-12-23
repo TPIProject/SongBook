@@ -28,7 +28,7 @@ const AKORDITE = [
 
 test('akordite.com: title, artist and song are taken, the rest is left out', () => {
   const text = applyTemplate(AKORDITE);
-  assert.deepEqual(songInfo(text, 'x.txt'), { title: 'Примерна песен', artist: 'Група', tags: [] });
+  assert.deepEqual(songInfo(text, 'x.txt'), { title: 'Примерна песен', artist: 'Група', album: '', tags: [] });
   assert.doesNotMatch(text, /Източник|akordite|Текст и акорди|Изпратил|someone/);
   const { items } = parseSong(text);
   assert.deepEqual(items.map((i) => i.type), ['line', 'line', 'blank', 'section', 'blank', 'line']);
@@ -91,7 +91,7 @@ La
 C
 La
 `);
-  assert.deepEqual(songInfo(text), { title: 'Paper Boats', artist: 'Someone', tags: [] });
+  assert.deepEqual(songInfo(text), { title: 'Paper Boats', artist: 'Someone', album: '', tags: [] });
   assert.equal(parseSong(text).items.filter((i) => i.type === 'tab').length, 1);
 });
 

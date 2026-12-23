@@ -441,7 +441,7 @@ export function parseSong(text) {
   return { meta, items: out, strums, hasBars, hasChords };
 }
 
-// Title and artist for the library, falling back to the file name
+// Title, artist, album and tags for the library, the first two falling back to the file name
 // ("Artist - Title.txt" or "Title.txt").
 export function songInfo(text, fileName = '') {
   const { meta } = parseSong(text);
@@ -457,7 +457,7 @@ export function songInfo(text, fileName = '') {
       title = base || 'Untitled';
     }
   }
-  return { title, artist, tags: splitTags(meta.tags) };
+  return { title, artist, album: meta.album || '', tags: splitTags(meta.tags) };
 }
 
 // "rock, ballad; slow" -> ['rock', 'ballad', 'slow']

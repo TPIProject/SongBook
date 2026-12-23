@@ -1,7 +1,7 @@
 // Library logic: search, tags, export and import of the whole library.
 // No DOM or IndexedDB here, so it runs in Node for tests.
 
-import { parseSong } from './parser.js';
+import { parseSong, songInfo } from './parser.js';
 
 export const EXPORT_FORMAT = 'songbook-library';
 export const EXPORT_VERSION = 2; // 2 adds attachments and setlists
@@ -41,6 +41,7 @@ export function songIndex(song) {
     text: song.text,
     title: normalize(song.title),
     artist: normalize(song.artist),
+    album: normalize(song.album),
     tags: normalize((song.tags || []).join(' ')),
     lyrics,
     lyricsNorm: normalize(lyrics),
@@ -84,15 +85,16 @@ export function sortSongs(songs, by = 'title') {
 }
 
 /**
- * Finds songs matching every word of the query in the title, artist, tags or
- * lyrics. Title matches come first, then artist, then lyrics.
- * @returns {{song: object, where: 'all'|'title'|'artist'|'tags'|'lyrics', snippet: object|null}[]}
+ * Finds songs matching every word of the query in the title, artist, album,
+ * tags or lyrics. Title matches come first, then artist, album, tags, lyrics.
+ * @returns {{song: object, where: 'all'|'title'|'artist'|'album'|'tags'|'lyrics', snippet: object|null}[]}
  */
-export function searchSongs(songs, query, { tag = null, sort = 'title', view = 'all' } = {}) {
+export function searchSongs(songs, query, { tag = null, album = null, sort = 'title', view = 'all' } = {}) {
   const tagNorm = tag ? normalize(tag) : null;
   let pool = view === 'recent' ? recentSongs(songs) : view === 'favorites' ? songs.filter((s) => s.favorite) : songs;
   if (view === 'recent') sort = 'opened';
   if (tagNorm) pool = pool.filter((s) => (s.tags || []).some((t) => normalize(t) === tagNorm));
+  if (album) pool = pool.filter((s) => albumKey(s.album) === albumKey(album));
   const q = normalize(query).trim();
   if (!q) return sortSongs(pool, sort).map((song) => ({ song, where: 'all', snippet: null }));
 
@@ -100,7 +102,7 @@ export function searchSongs(songs, query, { tag = null, sort = 'title', view = '
   const results = [];
   for (const song of pool) {
     const ix = songIndex(song);
-    const head = ix.title + ' ' + ix.artist + ' ' + ix.tags;
+    const head = ix.title + ' ' + ix.artist + ' ' + ix.album + ' ' + ix.tags;
     // The whole phrase in the lyrics, or every word somewhere.
     const phraseInLyrics = words.length > 1 && ix.lyricsNorm.includes(q);
     if (!phraseInLyrics && !words.every((w) => head.includes(w) || ix.lyricsNorm.includes(w))) continue;
@@ -110,8 +112,9 @@ export function searchSongs(songs, query, { tag = null, sort = 'title', view = '
     if (ix.title.includes(q)) { where = 'title'; rank = ix.title.startsWith(q) ? 0 : 1; }
     else if (words.every((w) => ix.title.includes(w))) { where = 'title'; rank = 2; }
     else if (ix.artist.includes(q) || words.every((w) => (ix.title + ' ' + ix.artist).includes(w))) { where = 'artist'; rank = 3; }
-    else if (words.every((w) => head.includes(w))) { where = 'tags'; rank = 4; }
-    else { where = 'lyrics'; rank = phraseInLyrics ? 5 : 6; }
+    else if (ix.album.includes(q) || words.every((w) => (ix.title + ' ' + ix.artist + ' ' + ix.album).includes(w))) { where = 'album'; rank = 4; }
+    else if (words.every((w) => head.includes(w))) { where = 'tags'; rank = 5; }
+    else { where = 'lyrics'; rank = phraseInLyrics ? 6 : 7; }
 
     let snip = null;
     if (where === 'lyrics') {
@@ -135,6 +138,11 @@ export function recentSongs(songs, limit = RECENT_LIMIT) {
     .filter((s) => s.openedAt)
     .sort((a, b) => b.openedAt - a.openedAt)
     .slice(0, limit);
+}
+
+/** The songs added last, newest first. */
+export function lastAddedSongs(songs, limit = RECENT_LIMIT) {
+  return sortSongs(songs, 'recent').slice(0, limit);
 }
 
 // All tags in the library with how many songs carry each, A to Z.
@@ -178,6 +186,32 @@ export function allArtists(songs) {
     .sort((a, b) => !a.name - !b.name || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
+// ---------- Albums ----------
+
+/** The same for every spelling of an album, like artistKey. */
+export function albumKey(name) {
+  return normalize(name).trim();
+}
+
+/** All album names with how many songs each has, A to Z, in their most used spelling. */
+export function allAlbums(songs) {
+  const map = new Map();
+  for (const s of songs) {
+    const key = albumKey(s.album);
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, new Map());
+    const spellings = map.get(key);
+    const name = s.album.trim().replace(/\s+/g, ' ');
+    spellings.set(name, (spellings.get(name) || 0) + 1);
+  }
+  return [...map.values()]
+    .map((e) => ({
+      name: [...e].sort((a, b) => b[1] - a[1])[0][0],
+      count: [...e.values()].reduce((a, b) => a + b, 0),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
+
 // ---------- Editing tags ----------
 
 export function addTag(song, tag) {
@@ -194,7 +228,7 @@ export function removeTag(song, tag) {
 // ---------- Export / import ----------
 
 const SONG_FIELDS = [
-  'id', 'title', 'artist', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt', 'transpose', 'scrollSpeed',
+  'id', 'title', 'artist', 'album', 'text', 'tags', 'fileName', 'importedAt', 'updatedAt', 'transpose', 'scrollSpeed',
   'favorite', 'openedAt',
 ];
 const FILE_FIELDS = ['id', 'songId', 'name', 'type', 'kind', 'size', 'addedAt', 'data'];
@@ -283,10 +317,13 @@ export function parseExport(text) {
   const songs = [];
   for (const s of data.songs) {
     if (!s || typeof s.text !== 'string' || typeof s.id !== 'string' || !s.id) continue;
+    // Backups from before albums may still name one in the song's header.
+    const album = typeof s.album === 'string' ? s.album : songInfo(s.text).album;
     songs.push({
       id: s.id,
       title: typeof s.title === 'string' && s.title ? s.title : 'Untitled',
       artist: typeof s.artist === 'string' ? s.artist : '',
+      ...(album ? { album } : {}),
       text: s.text,
       tags: Array.isArray(s.tags) ? s.tags.filter((t) => typeof t === 'string' && t.trim()) : [],
       fileName: typeof s.fileName === 'string' ? s.fileName : '',
@@ -406,6 +443,7 @@ function planSongs(existing, incoming) {
       const newTime = s.updatedAt || s.importedAt || 0;
       const same =
         cur.text === s.text && cur.title === s.title && cur.artist === s.artist &&
+        (cur.album || '') === (s.album || '') &&
         JSON.stringify(cur.tags || []) === JSON.stringify(s.tags || []);
       if (!same && newTime > curTime) { toSave.push(mergeMarks(s, cur)); updated++; }
       else { unchanged++; mark(cur, s); }

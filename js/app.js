@@ -9,6 +9,7 @@ import {
 import {
   searchSongs, allTags, addTag, removeTag, buildExport, exportFileName, parseExport, planImport,
   fileKind, titleFromFileName, formatSize, moveItem, recentSongs, allArtists, artistKey,
+  lastAddedSongs, allAlbums, albumKey,
 } from './library.js';
 import { transposeSong, stepsLabel, clampSteps } from './music.js';
 import { autoScroller, DEFAULT_SPEED } from './autoscroll.js';
@@ -230,7 +231,7 @@ fileInput.addEventListener('change', async () => {
 // ---------- Library: songs and setlists ----------
 
 // What the library screen shows; kept while you open a song and come back.
-const listState = { q: '', tag: null, artistQ: '' };
+const listState = { q: '', tag: null, album: null, artistQ: '' };
 
 // Where you were in a list (by its address) when you opened something from it.
 const savedScroll = new Map();
@@ -253,7 +254,7 @@ function libraryTabs(active) {
   return nav;
 }
 
-/** One song in a list: title, file badges, artist, tags and the favorite star. */
+/** One song in a list: title, file badges, artist, album, tags and the favorite star. */
 function songItem(s, fileCount, { snippet = null, showArtist = true, onFavorite } = {}) {
   const li = el('li');
   const a = el('a');
@@ -266,7 +267,8 @@ function songItem(s, fileCount, { snippet = null, showArtist = true, onFavorite 
     }
   }
   a.append(titleRow);
-  if (showArtist && s.artist) a.append(el('span', 'song-artist', s.artist));
+  const by = [showArtist && s.artist, s.album].filter(Boolean).join(' · ');
+  if (by) a.append(el('span', 'song-artist', by));
   if (snippet) {
     const sn = el('span', 'snippet');
     sn.append(snippet.before, el('mark', null, snippet.match), snippet.after);
@@ -279,6 +281,23 @@ function songItem(s, fileCount, { snippet = null, showArtist = true, onFavorite 
   }
   li.append(a, favoriteButton(s, onFavorite));
   return li;
+}
+
+/** A titled row of song cards that scrolls sideways. */
+function songRow(title, songs) {
+  const box = el('section', 'song-row');
+  const ul = el('ul');
+  for (const s of songs) {
+    const li = el('li');
+    const a = el('a');
+    a.href = '#/song/' + s.id;
+    a.append(el('span', 'song-title', s.title));
+    if (s.artist) a.append(el('span', 'song-artist', s.artist));
+    li.append(a);
+    ul.append(li);
+  }
+  box.append(el('h3', null, title), ul);
+  return box;
 }
 
 async function showList() {
@@ -336,7 +355,7 @@ async function showList() {
   // Search box
   const search = el('input', 'search');
   search.type = 'search';
-  search.placeholder = 'Search title, artist or lyrics';
+  search.placeholder = 'Search title, artist, album or lyrics';
   search.setAttribute('aria-label', 'Search songs');
   search.autocomplete = 'off';
   search.value = listState.q;
@@ -362,7 +381,25 @@ async function showList() {
   };
   if (tags.length) { drawTagRow(); view.append(tagRow); }
 
-  // Count and sort
+  // Last used and last added; hidden while searching or filtering
+  const rows = el('div');
+  const used = recentSongs(songs);
+  if (used.length) rows.append(songRow('Last used', used));
+  rows.append(songRow('Last added', lastAddedSongs(songs)));
+  view.append(rows);
+
+  // Album filter
+  const albums = allAlbums(songs);
+  const album = listState.album && albums.find((a) => albumKey(a.name) === albumKey(listState.album));
+  listState.album = album ? album.name : null;
+  const albumSel = el('select', 'sort');
+  albumSel.setAttribute('aria-label', 'Album');
+  albumSel.append(new Option('All albums', ''));
+  for (const a of albums) albumSel.append(new Option(a.name + ' (' + a.count + ')', a.name));
+  albumSel.value = listState.album || '';
+  albumSel.onchange = () => { listState.album = albumSel.value || null; drawResults(); };
+
+  // Count, album and sort
   const bar = el('div', 'list-bar');
   const count = el('span', 'count');
   const sortSel = el('select', 'sort');
@@ -374,7 +411,10 @@ async function showList() {
   }
   sortSel.value = settings.sort;
   sortSel.onchange = () => { settings.sort = sortSel.value; saveSettings(); drawResults(); };
-  bar.append(count, sortSel);
+  const selects = el('div', 'list-selects');
+  if (albums.length) selects.append(albumSel);
+  selects.append(sortSel);
+  bar.append(count, selects);
   view.append(bar);
 
   const ul = el('ul', 'song-list');
@@ -382,8 +422,9 @@ async function showList() {
 
   const drawResults = () => {
     const lv = settings.listView;
-    const results = searchSongs(songs, listState.q, { tag: listState.tag, sort: settings.sort, view: lv });
-    const filtered = listState.q.trim() || listState.tag;
+    const results = searchSongs(songs, listState.q, { tag: listState.tag, album: listState.album, sort: settings.sort, view: lv });
+    const filtered = listState.q.trim() || listState.tag || listState.album;
+    rows.hidden = !!filtered || lv !== 'all';
     const total = lv === 'favorites' ? songs.filter((s) => s.favorite).length
       : lv === 'recent' ? recentSongs(songs).length : songs.length;
     const noun = lv === 'favorites' ? ['favorite', 'favorites'] : lv === 'recent' ? ['recent song', 'recent songs'] : ['song', 'songs'];
@@ -991,6 +1032,21 @@ async function showSong(id, setCtx = null) {
     by.append(link);
     head.append(by);
   }
+  if (albumKey(song.album)) {
+    const on = el('div', 'artist');
+    const link = el('a', null, song.album);
+    link.href = '#/';
+    link.title = 'All songs from ' + song.album;
+    // Opens the song list filtered by this album.
+    link.onclick = () => {
+      Object.assign(listState, { q: '', tag: null, album: song.album });
+      settings.listView = 'all';
+      saveSettings();
+      savedScroll.clear();
+    };
+    on.append('Album: ', link);
+    head.append(on);
+  }
   const chips = el('div');
   head.append(chips);
   head.append(tagEditor(song));
@@ -1154,11 +1210,12 @@ let leaveGuard = null;
 async function showEdit(id) {
   const isNew = id == null;
   const song = isNew
-    ? { id: newId(), title: '', artist: '', tags: [], text: '', fileName: '', importedAt: Date.now() }
+    ? { id: newId(), title: '', artist: '', album: '', tags: [], text: '', fileName: '', importedAt: Date.now() }
     : await getSong(id);
   if (!song) { location.hash = '#/'; return; }
   document.body.dataset.screen = 'edit';
   setHeader({ title: isNew ? 'New song' : 'Edit: ' + song.title, back: true });
+  const albums = allAlbums(await listSongs()).map((a) => a.name);
   const fromApp = !!prevHash;
   const close = () => {
     leaveGuard = null;
@@ -1168,6 +1225,7 @@ async function showEdit(id) {
   };
   const ed = showEditor(view, {
     song,
+    albums,
     isNew,
     modal,
     toast,
@@ -1179,7 +1237,7 @@ async function showEdit(id) {
       const info = songInfo(text, song.fileName || '');
       const tags = [...(song.tags || [])];
       for (const t of info.tags) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
-      const next = { ...song, title: info.title, artist: info.artist, tags, text, updatedAt: Date.now() };
+      const next = { ...song, title: info.title, artist: info.artist, album: info.album, tags, text, updatedAt: Date.now() };
       await putSong(next);
       if (isNew) askPersistent();
       leaveGuard = null;
@@ -1411,7 +1469,21 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
 
+// Songs added before albums existed may name one in their header: read it once.
+async function readAlbums() {
+  if (settings.albumsRead) return;
+  const found = [];
+  for (const s of await listSongs()) {
+    const album = s.album === undefined && songInfo(s.text).album;
+    if (album) found.push({ ...s, album });
+  }
+  if (found.length) await putSongs(found);
+  settings.albumsRead = true;
+  saveSettings();
+}
+
 (async () => {
+  await readAlbums().catch((e) => console.warn('Albums not read', e));
   if (new URLSearchParams(location.search).has('shared')) await checkInbox();
   route();
 })();

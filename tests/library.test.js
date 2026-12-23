@@ -4,6 +4,7 @@ import { songInfo } from '../js/parser.js';
 import {
   normalize, lyricsText, searchSongs, allTags, addTag, removeTag,
   buildExport, parseExport, planImport, fileKind, titleFromFileName, moveItem, recentSongs, allArtists, artistKey,
+  allAlbums, lastAddedSongs,
 } from '../js/library.js';
 
 const song = (id, title, artist, text, extra = {}) => ({ id, title, artist, text, tags: [], importedAt: 1, ...extra });
@@ -189,4 +190,30 @@ test('artists: one entry per artist, however it is spelled', () => {
   ]);
   assert.equal(artistKey(' ЩУРЦИТЕ '), artistKey('Щурците'));
   assert.deepEqual(allArtists([]), []);
+});
+
+test('albums: read from the header, searched, filtered and kept in backups', () => {
+  assert.equal(songInfo('Title: X\nAlbum: Blue Café\n\nla').album, 'Blue Café');
+  const songs = [
+    song('1', 'One', 'Ana', 'la', { album: 'Blue Café' }),
+    song('2', 'Two', 'Ana', 'la la', { album: 'blue  cafe', tags: ['slow'] }),
+    song('3', 'Three', 'Bo', 'blue sky', { album: 'Blue Café' }),
+    song('4', 'Four', '', 'nothing'),
+  ];
+  const ids = (q, o) => searchSongs(songs, q, o).map((r) => r.song.id);
+  assert.deepEqual(allAlbums(songs), [{ name: 'Blue Café', count: 3 }]);
+  assert.deepEqual(ids('', { album: 'BLUE CAFE' }), ['1', '3', '2']);
+  assert.deepEqual(ids('', { album: 'Blue Café', tag: 'slow' }), ['2']);
+  assert.deepEqual(ids('bo cafe'), ['3']);
+  assert.equal(searchSongs(songs, 'cafe')[0].where, 'album');
+
+  assert.equal(parseExport(JSON.stringify(buildExport(songs))).songs[0].album, 'Blue Café');
+  // A backup from before albums: taken from the header of the song.
+  const old = buildExport([song('9', 'Old', '', 'Title: Old\nAlbum: First\n\nla')]);
+  assert.equal(parseExport(JSON.stringify(old)).songs[0].album, 'First');
+});
+
+test('last added songs, newest first', () => {
+  const songs = [1, 3, 2].map((n) => song(String(n), 'S' + n, '', 'x', { importedAt: n }));
+  assert.deepEqual(lastAddedSongs(songs, 2).map((s) => s.id), ['3', '2']);
 });

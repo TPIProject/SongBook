@@ -10,7 +10,7 @@ import { formatStrum } from './strum.js';
 // ---------- Header fields ----------
 
 export const FIELDS = [
-  ['title', 'Title'], ['artist', 'Artist'], ['key', 'Key'], ['time', 'Time'], ['tempo', 'Tempo'], ['capo', 'Capo'],
+  ['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['key', 'Key'], ['time', 'Time'], ['tempo', 'Tempo'], ['capo', 'Capo'],
 ];
 const FIELD_KEYS = new Set(FIELDS.map(([k]) => k));
 
@@ -34,7 +34,7 @@ export function splitHeader(text) {
       else kept.push(l);
       continue;
     }
-    if (d && d.value && ['title', 't', 'artist', 'subtitle', 'st', 'a', 'key', 'time', 'tempo', 'bpm', 'capo'].includes(d.name)) {
+    if (d && d.value && ['title', 't', 'artist', 'subtitle', 'st', 'a', 'album', 'key', 'time', 'tempo', 'bpm', 'capo'].includes(d.name)) {
       const k = { t: 'title', a: 'artist', subtitle: 'artist', st: 'artist', bpm: 'tempo' }[d.name] || d.name;
       if (!(k in fields)) fields[k] = d.value;
       continue;
