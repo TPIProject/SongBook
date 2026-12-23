@@ -34,6 +34,14 @@ const CHORD_LINE_EXTRA = /^(?:\/+|-+|\.+|%|x\d+|\(x\d+\)|\*+|:|\d+x|\(\d+x\)|[1-
 // First and second endings, written at the start of a bar: "1." "2."
 const ENDING_RE = /^[1-9]\.$/;
 
+// How many times to play a repeat, written right after its end sign: ":| x4",
+// also "4x", "(x4)", "×4" or with a Cyrillic "х".
+const COUNT = '\\s*(?:\\(\\s*)?(?:[xх×]\\s?([1-9]\\d?)|([1-9]\\d?)\\s?[xх×])(?:\\s*\\))?(?![^\\s|])';
+const COUNT_RE = new RegExp('^' + COUNT, 'i');
+/** A bar sign in a line, with the repeat count that belongs to it. */
+export const BAR_SIGN = `:\\|+${COUNT}(?:\\s*\\|+:?)?|:?\\|+:?`;
+const COUNTED_END_RE = new RegExp(':\\|+' + COUNT, 'gi');
+
 // Tab staff line, e.g. "e|---0---3---|" or "B ---1---".
 const TAB_LINE_RE = /^\s*[A-Ga-g](?:#|b)?\s*[|:]?[\s\-–—0-9|hpbrsxXo\/\\~^().*<>=:]*$/;
 
@@ -61,7 +69,7 @@ export function isTabLine(line) {
 // True when every token on the line is a chord or chord-line decoration and
 // at least one is a chord, a time signature or a bar repeat sign.
 export function isChordLine(line) {
-  const tokens = line.replace(/\|/g, ' ').split(/\s+/).filter(Boolean);
+  const tokens = line.replace(COUNTED_END_RE, ' ').replace(/\|/g, ' ').split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
   let musical = 0;
   for (const t of tokens) {
@@ -117,7 +125,7 @@ function chordTokens(line, offset = 0) {
 }
 
 // Splits a line on "|" into cells, keeping each cell's start column and
-// repeat signs ("|:" and ":|").
+// repeat signs ("|:" and ":|") with their count (":| x4").
 export function splitBars(line) {
   const cells = [];
   let start = 0;
@@ -135,6 +143,16 @@ export function splitBars(line) {
       const repeatEnd = i > 0 && line[i - 1] === ':';
       push(i, repeatEnd);
       while (line[i] === '|') i++;
+      const count = repeatEnd && COUNT_RE.exec(line.slice(i));
+      if (count) {
+        cells[cells.length - 1].repeatCount = Number(count[1] || count[2]);
+        // Blank it out, so everything after it keeps its column.
+        const end = i + count[0].length;
+        line = line.slice(0, i) + ' '.repeat(count[0].length) + line.slice(end);
+        // In ":| x4 |: G" the second sign closes the same bar.
+        const sign = /^\s*\|+/.exec(line.slice(end));
+        if (sign) i = end + sign[0].length;
+      }
       repeatStart = line[i] === ':';
       start = i;
     } else {
@@ -149,6 +167,14 @@ export function splitBars(line) {
     if (last.repeatStart && cells.length) cells[cells.length - 1].repeatAfter = true;
   }
   return cells;
+}
+
+// With ":| x4 |" on one line, the other line often has a blank padded to the
+// same width (":|    |"). That blank is not a bar.
+function dropCountPadding(cells, counted) {
+  for (let i = 0; i + 1 < cells.length && cells.length > counted.length; i++) {
+    if (counted[i]?.repeatCount && !cells[i].repeatCount && !cells[i + 1].text.trim()) cells.splice(i + 1, 1);
+  }
 }
 
 function leading(text) {
@@ -167,6 +193,8 @@ function buildBars(chordLine, lyricLine, state) {
     let lc = null; // [{text, start}] lyric cells with absolute start columns
     if (lyricHasBars) {
       lc = splitBars(lyricLine);
+      dropCountPadding(lc, cc);
+      dropCountPadding(cc, lc);
     } else if (lyricLine != null) {
       // Cut the lyric line at the chord line's bar columns, moved back to
       // the start of a word so words are not split.
@@ -208,6 +236,7 @@ function buildBars(chordLine, lyricLine, state) {
         lyric,
         repeatStart: !!c.repeatStart,
         repeatEnd: !!c.repeatEnd || !!c.repeatAfter,
+        repeatCount: c.repeatCount || (c.repeatEnd && l?.repeatCount) || null,
       });
     }
   } else {
@@ -232,6 +261,7 @@ function buildBars(chordLine, lyricLine, state) {
         lyric: c.text.trim(),
         repeatStart: !!c.repeatStart,
         repeatEnd: !!c.repeatEnd || !!c.repeatAfter,
+        repeatCount: c.repeatCount || null,
       };
     });
   }
@@ -244,6 +274,7 @@ function buildBars(chordLine, lyricLine, state) {
       repeatStart: cell.repeatStart,
       repeatEnd: cell.repeatEnd,
     };
+    if (cell.repeatCount) bar.repeatCount = cell.repeatCount;
     const tokens = (cell.rawChords || '').split(/\s+/).filter(Boolean);
     const ending = tokens.find((t) => ENDING_RE.test(t));
     if (ending) bar.ending = parseInt(ending, 10);

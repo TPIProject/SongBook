@@ -3,7 +3,7 @@
 // is tested in Node.
 
 import {
-  parseSong, classifyLines, normalizeLines, metaLine, directive, strumLine, isChordToken, isTimeToken,
+  parseSong, classifyLines, normalizeLines, metaLine, directive, strumLine, isChordToken, isTimeToken, BAR_SIGN,
 } from './parser.js';
 import { formatStrum } from './strum.js';
 
@@ -121,7 +121,7 @@ export function layoutTokens(tokens) {
 export function lyricWords(lyric) {
   const words = [];
   const bars = [];
-  const re = /:?\|+:?|[^\s|]+/g;
+  const re = new RegExp(BAR_SIGN + '|[^\\s|]+', 'gi');
   let m;
   while ((m = re.exec(lyric))) {
     if (m[0].includes('|')) bars.push(m.index);
@@ -172,7 +172,7 @@ export function canonicalPair(chordLine, lyricLine) {
     if (i === 0) {
       if (bar.repeatStart) lyric += '|: ';
     } else {
-      lyric += (prev.repeatEnd ? ' :|' : ' |') + (bar.repeatStart ? ': ' : ' ');
+      lyric += (prev.repeatEnd ? ' :|' : ' |') + (prev.repeatCount ? ` x${prev.repeatCount} |` : '') + (bar.repeatStart ? ': ' : ' ');
     }
     // A time signature goes over blank room at the start of the bar.
     if (bar.time) { tokens.push({ text: bar.time, pos: lyric.length }); lyric += ' '.repeat(bar.time.length + 1); }
@@ -186,7 +186,7 @@ export function canonicalPair(chordLine, lyricLine) {
     lyric += text;
   });
   const last = item.bars[item.bars.length - 1];
-  if (last?.repeatEnd) lyric += ' :|';
+  if (last?.repeatEnd) lyric += ' :|' + (last.repeatCount ? ' x' + last.repeatCount : '');
   return { chordLine: layoutTokens(tokens), lyricLine: lyric.replace(/\s+$/, '') };
 }
 

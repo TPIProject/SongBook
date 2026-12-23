@@ -103,3 +103,25 @@ test('Cyrillic lyrics are not chords', () => {
   const s = parseSong('Am        E\nА ти къде си\n');
   assert.equal(s.items[0].lyric, 'А ти къде си');
 });
+
+test('repeat counts', () => {
+  const bars = (t) => parseSong(t).items[0].bars.map((b) => [b.chords.map((c) => c.name).join(' '), b.repeatCount]);
+  for (const x of ['x4', 'X4', '4x', '(x4)', '×4', 'х4', 'x 4', 'x4 |']) {
+    assert.deepEqual(bars(`|: G | C :| ${x}`), [['G', undefined], ['C', 4]], x);
+  }
+  assert.deepEqual(bars('|: G :|x3 D | A |'), [['G', 3], ['D', undefined], ['A', undefined]]);
+  const two = parseSong('|: G :| x4 |: D :| x12').items[0].bars;
+  assert.deepEqual(two.map((b) => [b.repeatStart, b.repeatEnd, b.repeatCount]), [[true, true, 4], [true, true, 12]]);
+  assert.deepEqual(bars('|: G | 1. C :| 2. D |').map((b) => b[1]), [undefined, undefined, undefined]);
+});
+
+test('repeat counts with lyrics', () => {
+  const read = (t) => parseSong(t).items[0].bars.map((b) => [b.lyric, b.chords.map((c) => c.name).join(' '), b.repeatCount]);
+  const want = [['la la', 'G', undefined], ['di da', 'C', 3], ['end', 'D', undefined]];
+  assert.deepEqual(read('|: G     | C     :| x3 | D   |\n|: la la | di da :|    | end |'), want);
+  assert.deepEqual(read('|: G     | C     :|    | D   |\n|: la la | di da :| x3 | end |'), want);
+  assert.deepEqual(read('|: G | C :| x3 | D |\n|: la la | di da :| x3 | end |'), want);
+  assert.deepEqual(read('|: G | C :| D |\n|: la la | di da :| x3 | end |'), want);
+  assert.deepEqual(read('   G       C              D\n|: la la | di da :| x3 | end |'), want);
+  assert.deepEqual(read('|: G     | C     :| x3 D\n   la la   di da         end'), want);
+});

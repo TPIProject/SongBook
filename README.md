@@ -145,6 +145,13 @@ Bars only in the lyrics: each chord goes to the bar it is written over.
 Chords only, e.g. for an intro or solo. Use `%` for "repeat the previous bar"
 and `|:` … `:|` for repeat signs.
 
+A repeat is played twice unless you say otherwise. Write the count right after
+the end sign and it is shown there, also in **Chords only**:
+
+```
+|: Am7 | Dm7 | G7 | Cmaj7 :| x4
+```
+
 First and second endings: write `1.` and `2.` at the start of their bars, on
 the chord line.
 

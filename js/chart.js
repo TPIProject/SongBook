@@ -24,7 +24,7 @@ export function hasChart(parsed) {
 /**
  * @param {ReturnType<import('./parser.js').parseSong>} parsed
  * @returns {{sections: {label: string, sameAs: string|null, bars: object[]}[], guessed: boolean}}
- *   Bars are {chords: string[], time, repeatStart, repeatEnd, ending, column}.
+ *   Bars are {chords: string[], time, repeatStart, repeatEnd, repeatCount, ending, column}.
  *   `sameAs` names the earlier section the chords were taken from, for a
  *   section written without any. `guessed` is true when some chords had no bar
  *   lines and were given a bar each.
@@ -54,6 +54,7 @@ export function buildChart(parsed) {
           meter,
           repeatStart: b.repeatStart,
           repeatEnd: b.repeatEnd,
+          repeatCount: b.repeatCount || null,
           ending: b.ending || null,
         });
       }

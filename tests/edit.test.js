@@ -99,3 +99,16 @@ test('line kinds and used chords', () => {
   assert.equal(chordFor.get(4), 3);
   assert.deepEqual(usedChords('G  D\nla la\nG\nmore'), ['G', 'D']);
 });
+
+test('repeat counts survive the tap editor and are not words', () => {
+  const p = canonicalPair('|: C | G :| x4 |: D :| x3 | A |', '|: la | li :| x4 |: lo :| x3 | lu |');
+  const { bars } = parseSong(p.chordLine + '\n' + p.lyricLine).items[0];
+  assert.deepEqual(bars.map((b) => [b.lyric, b.chords[0].name, b.repeatStart, b.repeatEnd, b.repeatCount]), [
+    ['la', 'C', true, false, undefined], ['li', 'G', false, true, 4], ['lo', 'D', true, true, 3], ['lu', 'A', false, false, undefined],
+  ]);
+  const { words, gaps } = lyricWords(p.lyricLine);
+  assert.deepEqual(words.map((w) => w.text), ['la', 'li', 'lo', 'lu']);
+  assert.ok(gaps.every((g) => g.bar));
+  const t = setChord('   C    G\n|: la | li :| x4\n', 1, 8, 'Em');
+  assert.equal(parseSong(t).items[0].bars[1].repeatCount, 4);
+});
