@@ -125,3 +125,12 @@ test('repeat counts with lyrics', () => {
   assert.deepEqual(read('   G       C              D\n|: la la | di da :| x3 | end |'), want);
   assert.deepEqual(read('|: G     | C     :| x3 D\n   la la   di da         end'), want);
 });
+
+test('chords may touch the repeat signs', () => {
+  const s = parseSong('[преход]\n|:G |A9 |Bm7 |A9 :|x4 \n|:Bm7| A9| Bm7| Bm7:|\n');
+  const rows = s.items.filter((i) => i.type === 'bars');
+  assert.deepEqual(rows.map((r) => r.withLyrics), [false, false]);
+  assert.deepEqual(rows.map((r) => r.bars.map((b) => b.chords.map((c) => c.name).join())), [['G', 'A9', 'Bm7', 'A9'], ['Bm7', 'A9', 'Bm7', 'Bm7']]);
+  assert.deepEqual(rows.map((r) => [r.bars[0].repeatStart, r.bars[3].repeatEnd, r.bars[3].repeatCount]), [[true, true, 4], [true, true, undefined]]);
+  assert.ok(!isChordLine('|:la la |di da:|'));
+});

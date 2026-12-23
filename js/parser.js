@@ -69,7 +69,7 @@ export function isTabLine(line) {
 // True when every token on the line is a chord or chord-line decoration and
 // at least one is a chord, a time signature or a bar repeat sign.
 export function isChordLine(line) {
-  const tokens = line.replace(COUNTED_END_RE, ' ').replace(/\|/g, ' ').split(/\s+/).filter(Boolean);
+  const tokens = line.replace(COUNTED_END_RE, ' ').replace(/:?\|+:?/g, ' ').split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
   let musical = 0;
   for (const t of tokens) {
