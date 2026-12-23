@@ -257,6 +257,7 @@ input.tag-input { font-size: 16px; padding: 4px 10px; min-height: 32px; width: 1
 .cl-line.chords-only { display: flex; flex-wrap: wrap; gap: 0.1em 0.6em; align-items: baseline; }
 .cl-line.chords-only .chord { padding-right: 0; }
 .bar-sep { color: var(--bar-line); }
+.repeat-sign { color: var(--text); font-weight: 800; white-space: nowrap; }
 
 /* Bars */
 .bars {
