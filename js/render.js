@@ -25,6 +25,11 @@ export function prettyChord(name) {
     .replace(/\/([A-G])b/, '/$1♭');
 }
 
+// Repeat signs and endings among the words when bar mode is off (see
+// barsAsLine). Lyrics never hold a "|" themselves: that makes a line bars.
+const SIGN_RE = /^(\|:|:\||\|\d\.)(x\d+)?$/;
+const signText = (sign, count) => sign.replace(/^\|(?=\d)/, '') + (count ? '\u00a0' + count : '');
+
 /**
  * Chords above a lyric line. The line is cut into pieces at each chord and at
  * each space, and pieces of the same word are kept together, so on a narrow
@@ -74,7 +79,9 @@ export function renderChordLyric(chords, lyric) {
     }
     const atom = el('span', 'atom');
     if (hasChords) atom.append(a.chord ? chordSpan(a.chord) : el('span', 'chord empty', '\u00a0'));
-    atom.append(el('span', 'lyric', a.text || (a.chord ? '\u00a0' : '')));
+    const sign = SIGN_RE.exec(a.text);
+    if (sign) atom.append(el('span', 'lyric repeat-sign', signText(sign[1], sign[2])));
+    else atom.append(el('span', 'lyric', a.text || (a.chord ? '\u00a0' : '')));
     if (a.chord && !a.text.trim()) atom.classList.add('chord-on-space');
     if (a.hang) atom.classList.add('hang');
     word.append(atom);
@@ -122,8 +129,12 @@ function barsAsLine(item) {
   if (!item.withLyrics) {
     const line = el('div', 'cl-line chords-only');
     item.bars.forEach((bar, i) => {
-      if (i) line.append(el('span', 'bar-sep', '|'));
+      const prev = item.bars[i - 1];
+      if (prev && !prev.repeatEnd && !bar.repeatStart) line.append(el('span', 'bar-sep', '|'));
+      if (bar.repeatStart) line.append(el('span', 'repeat-sign', '|:'));
+      if (bar.ending) line.append(el('span', 'repeat-sign', bar.ending + '.'));
       for (const c of bar.chords) line.append(chordSpan(c.name));
+      if (bar.repeatEnd) line.append(el('span', 'repeat-sign', signText(':|', bar.repeatCount && 'x' + bar.repeatCount)));
     });
     return line;
   }
@@ -131,9 +142,12 @@ function barsAsLine(item) {
   const chords = [];
   for (const bar of item.bars) {
     if (lyric) lyric += ' ';
+    if (bar.repeatStart) lyric += '|: ';
+    if (bar.ending) lyric += `|${bar.ending}. `;
     const start = lyric.length;
     lyric += bar.lyric || '';
     for (const c of bar.chords) chords.push({ name: c.name, pos: start + Math.min(c.pos, (bar.lyric || '').length) });
+    if (bar.repeatEnd) lyric += ' :|' + (bar.repeatCount ? 'x' + bar.repeatCount : '');
   }
   return renderChordLyric(chords, lyric);
 }
