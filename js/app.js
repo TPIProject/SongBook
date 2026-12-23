@@ -181,19 +181,43 @@ async function readPdf(file) {
   }
 }
 
+// Asks what to do with PDFs that were read into songs. They are already
+// attached, so closing the question (or the app) keeps them.
+async function askKeepPdfs(read) {
+  const one = read.length === 1;
+  const keep = await modal(one ? 'Keep the PDF?' : 'Keep the PDFs?', (box, close) => {
+    const size = formatSize(read.reduce((sum, r) => sum + r.file.size, 0));
+    box.append(
+      el('p', null, one ? `“${read[0].song.title}” was read from the PDF and saved as a song.` : `${read.length} songs were read from PDFs and saved.`),
+      el('p', 'muted', one
+        ? `You can keep the PDF (${size}) attached to compare with, or keep only the song.`
+        : `You can keep the PDFs (${size}) attached to compare with, or keep only the songs.`)
+    );
+    const foot = el('div', 'modal-foot');
+    foot.append(
+      button(one ? 'Keep PDF too' : 'Keep PDFs too', () => close(true)),
+      button(one ? 'Only the song' : 'Only the songs', () => close(false), 'primary')
+    );
+    box.append(foot);
+  });
+  if (keep === false) for (const r of read) await deleteFile(r.file.id);
+}
+
 // Text files become songs. Guitar Pro files, PDFs and pictures become a song
 // named after the file, with the file attached.
 async function importFiles(files) {
   const added = [];
+  const readPdfs = []; // PDFs that became songs with text
   for (const file of files) {
     const now = Date.now();
     if (fileKind(file.name, file.type)) {
-      // A PDF in a known layout becomes a song with text; it is attached as well.
+      // A PDF in a known layout becomes a song with text; keeping it is optional.
       const text = fileKind(file.name, file.type) === 'pdf' ? await readPdf(file) : '';
       const info = text ? songInfo(text, file.name) : { ...titleFromFileName(file.name), tags: [] };
       const song = { id: newId(), ...info, text, fileName: file.name, importedAt: now };
       await putSong(song);
-      await putFile(fileRecord(file, song.id));
+      const record = await putFile(fileRecord(file, song.id));
+      if (text) readPdfs.push({ song, file: record });
       added.push(song);
       continue;
     }
@@ -204,6 +228,7 @@ async function importFiles(files) {
     added.push(song);
   }
   if (added.length) askPersistent();
+  if (readPdfs.length) await askKeepPdfs(readPdfs);
   return added;
 }
 
