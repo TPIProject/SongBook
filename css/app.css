@@ -309,6 +309,78 @@ input.tag-input { font-size: 16px; padding: 4px 10px; min-height: 32px; width: 1
   color: var(--text);
 }
 
+/* First and second endings */
+.ending { align-self: flex-start; font-size: 0.75em; font-weight: 700; color: var(--muted); }
+
+/* Chords-only chart: four bars to a row on every screen */
+.chart-note { margin: 0 0 10px; }
+.chart-section { margin: 0 0 1.4em; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 6px; }
+.chart-label {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 0.9em;
+  background: var(--text);
+  color: var(--bg);
+}
+.chart-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  row-gap: 0.9em;
+}
+.chart-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: calc(var(--song-size, 18px) * 2.9);
+  margin-right: -2px;
+  padding: 0 4px 0 6px;
+  border: solid var(--text);
+  border-width: 0 2px;
+}
+.chart-row {
+  flex: 1;
+  min-width: 0;
+  overflow-x: clip;
+  display: flex;
+  font-size: calc(var(--song-size, 18px) * 1.9);
+}
+.chart-chord { flex: none; padding: 0; line-height: 1; color: var(--text); }
+.chart-name { display: inline-block; transform-origin: 0 50%; }
+.chart-acc { font-size: 0.6em; vertical-align: 0.55em; }
+.chart-kind { font-size: 0.55em; vertical-align: -0.2em; }
+.chart-bass { font-size: 0.6em; vertical-align: -0.2em; }
+.chart-bar .timesig { flex: none; width: 14px; margin-right: 4px; font-size: 15px; }
+.chart-bar.repeat-start { border-left: 5px double var(--text); padding-left: 12px; }
+.chart-bar.repeat-end { border-right: 5px double var(--text); padding-right: 12px; }
+.chart-bar.repeat-start::before, .chart-bar.repeat-end::after {
+  content: ":";
+  position: absolute;
+  top: 50%;
+  transform: translateY(-55%);
+  font-size: 20px;
+  font-weight: 800;
+}
+.chart-bar.repeat-start::before { left: 2px; }
+.chart-bar.repeat-end::after { right: 2px; }
+/* A section closes with a double bar line, the song with a thick one. */
+.chart-bar:last-child:not(.repeat-end) { border-right: 6px double var(--text); }
+.chart-section:last-child .chart-bar:last-child:not(.repeat-end) { border-right: 5px solid var(--text); }
+.chart-bar.has-ending { margin-top: 1.1em; }
+.chart-ending {
+  position: absolute;
+  left: -2px;
+  right: 25%;
+  bottom: 100%;
+  padding-left: 5px;
+  border: solid var(--text);
+  border-width: 2px 0 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 /* Tabs and original text */
 pre.tab, pre.raw {
   font-family: ui-monospace, "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;

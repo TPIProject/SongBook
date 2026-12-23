@@ -21,12 +21,18 @@ const META_KEYS = {
 const SECTION_WORDS =
   /^(intro|verse|chorus|pre-?chorus|bridge|outro|solo|interlude|instrumental|refrain|hook|coda|tag|break|ending|riff|tab)(\s*\d+)?(\s*\(.*\))?\s*:?\s*$/i;
 
+// Form letters as in "[A]", "[B]", "A:" or "[A2]". They look like chords, but a
+// chord is never written alone in brackets or with a colon.
+const SECTION_LETTER = /^[A-H][1-3]?'?$/;
+
 // A chord name: root, optional quality/extensions, optional bass note.
 const CHORD_RE =
-  /^\(?(?:[A-G](?:#|b|♯|♭)?(?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|Δ|-)?(?:\d{1,2})?(?:(?:maj|min|dim|aug|sus|add|alt|no|M|b|#|♯|♭|\+|-)\d{0,2})*(?:\(\s*[^)]*\))?(?:\/[A-G](?:#|b|♯|♭)?)?|N\.?C\.?)\)?$/;
+  /^\(?(?:[A-G](?:#|b|♯|♭)?(?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|Δ|-)?(?:\d{1,2})?(?:(?:maj|min|dim|aug|sus|add|alt|no|M|Δ|b|#|♯|♭|\+|-)\d{0,2})*(?:\(\s*[^)]*\))?(?:\/[A-G](?:#|b|♯|♭)?)?|N\.?C\.?)\)?$/;
 const TIME_RE = /^\(?(\d{1,2})\/(\d{1,2})\)?$/;
 // Things that may sit on a chord line besides chords.
-const CHORD_LINE_EXTRA = /^(?:\/+|-+|\.+|%|x\d+|\(x\d+\)|\*+|:|\d+x|\(\d+x\))$/i;
+const CHORD_LINE_EXTRA = /^(?:\/+|-+|\.+|%|x\d+|\(x\d+\)|\*+|:|\d+x|\(\d+x\)|[1-9]\.)$/i;
+// First and second endings, written at the start of a bar: "1." "2."
+const ENDING_RE = /^[1-9]\.$/;
 
 // Tab staff line, e.g. "e|---0---3---|" or "B ---1---".
 const TAB_LINE_RE = /^\s*[A-Ga-g](?:#|b)?\s*[|:]?[\s\-–—0-9|hpbrsxXo\/\\~^().*<>=:]*$/;
@@ -68,7 +74,10 @@ export function isChordLine(line) {
 export function sectionLabel(line) {
   const t = line.trim();
   let m = /^\[([^\]]+)\]$/.exec(t);
-  if (m && !isChordToken(m[1])) return m[1].trim();
+  if (m && (!isChordToken(m[1]) || SECTION_LETTER.test(m[1]))) return m[1].trim();
+  m = /^(.+):$/.exec(t);
+  if (m && SECTION_LETTER.test(m[1])) return m[1];
+  if (/^(section|part)\s+[A-H]\s*:?$/i.test(t)) return t.replace(/\s*:$/, '');
   m = SECTION_WORDS.exec(t);
   if (m) return t.replace(/:\s*$/, '');
   return null;
@@ -184,12 +193,12 @@ function buildBars(chordLine, lyricLine, state) {
         const lstart = l.start + leading(l.text);
         chords = chordTokens(c.text, c.start).map((ch) => ({ ...ch, pos: Math.max(0, ch.pos - lstart) }));
       } else {
-        // Measure from the first chord, ignoring a leading time signature.
+        // Measure from the first chord, ignoring a leading time signature or ending.
         const first = /\S+/g;
         let shift = leading(c.text);
         let mm;
         while ((mm = first.exec(c.text))) {
-          if (!isTimeToken(mm[0])) { shift = mm.index; break; }
+          if (!isTimeToken(mm[0]) && !ENDING_RE.test(mm[0])) { shift = mm.index; break; }
         }
         chords = chordTokens(c.text).map((ch) => ({ ...ch, pos: Math.max(0, ch.pos - shift) }));
       }
@@ -235,7 +244,10 @@ function buildBars(chordLine, lyricLine, state) {
       repeatStart: cell.repeatStart,
       repeatEnd: cell.repeatEnd,
     };
-    const timeTok = (cell.rawChords || '').split(/\s+/).find((t) => isTimeToken(t));
+    const tokens = (cell.rawChords || '').split(/\s+/).filter(Boolean);
+    const ending = tokens.find((t) => ENDING_RE.test(t));
+    if (ending) bar.ending = parseInt(ending, 10);
+    const timeTok = tokens.find((t) => isTimeToken(t));
     if (timeTok) {
       const t = cleanTime(timeTok);
       if (t !== state.time) {

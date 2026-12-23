@@ -1,5 +1,7 @@
 // Turns a parsed song into DOM.
 
+import { buildChart, chordParts } from './chart.js';
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -93,6 +95,7 @@ function renderBar(bar) {
     ts.title = 'Time signature ' + bar.time;
     b.append(ts);
   }
+  if (bar.ending) b.append(el('span', 'ending', bar.ending + '.'));
   const body = el('div', 'bar-body');
   if (bar.lyric != null) {
     body.append(renderChordLyric(bar.chords, bar.lyric || '\u00a0'));
@@ -180,5 +183,101 @@ export function renderSong(song, opts = { bars: true }) {
       }
     }
   }
+  return root;
+}
+
+// ---------- Chords-only chart ----------
+
+function chartChord(name, parts) {
+  const outer = el('span', 'chord chart-chord');
+  outer.dataset.chord = name;
+  const s = el('span', 'chart-name');
+  outer.append(s);
+  s.append(el('span', null, parts.root));
+  if (parts.accidental) s.append(el('span', 'chart-acc', parts.accidental));
+  if (parts.kind) s.append(el('span', 'chart-kind', parts.kind));
+  if (parts.bass) s.append(el('span', 'chart-bass', '/' + parts.bass));
+  return outer;
+}
+
+function chartBar(bar) {
+  const b = el('div', 'chart-bar');
+  b.style.gridColumnStart = bar.column + 1;
+  if (bar.repeatStart) b.classList.add('repeat-start');
+  if (bar.repeatEnd) b.classList.add('repeat-end');
+  if (bar.ending) {
+    b.classList.add('has-ending');
+    b.append(el('span', 'chart-ending', bar.ending + '.'));
+  }
+  if (bar.time) {
+    const ts = el('span', 'timesig');
+    ts.append(...bar.time.split('/').map((n) => el('span', null, n)));
+    ts.title = 'Time signature ' + bar.time;
+    b.append(ts);
+  }
+  const row = el('div', 'chart-row');
+  row.append(...bar.chords.map((name) => chartChord(name, chordParts(name))));
+  b.append(row);
+  return b;
+}
+
+// How narrow letters may be squeezed before they are made smaller too.
+const MIN_SQUEEZE = 0.6;
+
+/**
+ * Makes the chords of every bar fit side by side. Chords share the bar evenly
+ * while they fit; a fuller bar gets narrower letters, then smaller ones.
+ */
+function fitChart(root) {
+  const rows = [...root.querySelectorAll('.chart-row')];
+  // Back to full size first, then all reading, then all writing.
+  for (const row of rows) {
+    row.style.fontSize = '';
+    for (const c of row.children) { c.style.width = ''; c.firstChild.style.transform = ''; }
+  }
+  const sizes = rows.map((row) => ({
+    room: row.clientWidth,
+    letter: parseFloat(getComputedStyle(row).fontSize),
+    widths: [...row.children].map((c) => c.firstChild.offsetWidth),
+  }));
+  rows.forEach((row, i) => {
+    const { room, letter, widths } = sizes[i];
+    if (!room || !widths.length) return;
+    const gap = letter * 0.12;
+    const slot = room / widths.length;
+    const even = widths.every((w, k) => w + (k + 1 < widths.length ? gap : 0) <= slot);
+    const scale = Math.min(1, room / (widths.reduce((n, w) => n + w + gap, 0) - gap));
+    const squeeze = Math.max(MIN_SQUEEZE, scale);
+    if (scale < squeeze) row.style.fontSize = (letter * scale) / squeeze + 'px';
+    [...row.children].forEach((c, k) => {
+      c.style.width = (even ? slot : (widths[k] + (k + 1 < widths.length ? gap : 0)) * scale) + 'px';
+      if (squeeze < 1) c.firstChild.style.transform = `scaleX(${squeeze})`;
+    });
+  });
+}
+
+/** The song as a chart: section labels, bars four to a row, chords only. */
+export function renderChart(song) {
+  const { sections, guessed } = buildChart(song);
+  const root = el('div', 'song-body chart');
+  if (guessed) {
+    root.append(el('p', 'muted chart-note', 'Some chords have no bar lines, so each of those is shown as one bar. Add bar lines with Edit to get the real bars.'));
+  }
+  for (const s of sections) {
+    const sec = el('section', 'chart-section');
+    const head = el('div', 'chart-head');
+    if (s.label) head.append(el('h3', 'chart-label', s.label));
+    if (s.sameAs) head.append(el('span', 'muted', s.sameAs === s.label ? 'Same chords as the first time' : 'Same chords as ' + s.sameAs));
+    else if (!s.bars.length) head.append(el('span', 'muted', 'No chords'));
+    if (head.childNodes.length) sec.append(head);
+    if (s.bars.length) {
+      const grid = el('div', 'chart-bars');
+      grid.append(...s.bars.map(chartBar));
+      sec.append(grid);
+    }
+    root.append(sec);
+  }
+  // Runs when the chart is put on the page, turned, or its text size changes.
+  new ResizeObserver(() => fitChart(root)).observe(root);
   return root;
 }

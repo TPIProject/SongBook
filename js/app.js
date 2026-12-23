@@ -1,6 +1,7 @@
 import { parseSong, songInfo } from './parser.js';
 import { applyTemplate } from './templates.js';
-import { renderSong, prettyChord } from './render.js';
+import { renderSong, renderChart, prettyChord } from './render.js';
+import { hasChart } from './chart.js';
 import {
   listSongs, getSong, putSong, putSongs, deleteSong, newId, takeInbox, askPersistent,
   listFiles, getFile, allFiles, fileCounts, putFile, putFiles, deleteFile,
@@ -1103,6 +1104,9 @@ async function showSong(id, setCtx = null) {
   let steps = clampSteps(song.transpose || 0);
   const stepLabel = el('button', 'step-label');
   stepLabel.title = 'Transpose. Tap to go back to the original key.';
+  const chartable = hasText && hasChart(original);
+  const chartOn = () => chartable && settings.layout === 'chart';
+  let barsToggle = null; // of no use in the chart, which is always in bars
   const draw = () => {
     const parsed = transposeSong(original, steps);
     chips.replaceChildren(metaChips(parsed.meta, { transpose: steps, originalKey: original.meta.key }));
@@ -1110,8 +1114,11 @@ async function showSong(id, setCtx = null) {
     stepLabel.classList.toggle('active', steps !== 0);
     body.replaceChildren();
     if (!hasText) return;
+    if (barsToggle) barsToggle.hidden = chartOn();
     if (settings.layout === 'text') {
       body.append(el('pre', 'raw', song.text));
+    } else if (chartOn()) {
+      body.append(renderChart(parsed));
     } else {
       body.append(renderSong(parsed, { bars: settings.bars }));
     }
@@ -1134,16 +1141,19 @@ async function showSong(id, setCtx = null) {
   }
 
   if (original.hasBars) {
-    tools.append(toggle('Bars', settings.bars, (v) => { settings.bars = v; saveSettings(); draw(); }));
+    barsToggle = toggle('Bars', settings.bars, (v) => { settings.bars = v; saveSettings(); draw(); });
+    tools.append(barsToggle);
   }
   if (hasText) {
-    tools.append(
-      toggle('Original text', settings.layout === 'text', (v) => {
-        settings.layout = v ? 'text' : 'formatted';
-        saveSettings();
-        draw();
-      })
-    );
+    // Two ways to show the song instead of the usual one; at most one is on.
+    const layouts = [...(chartable ? [['chart', 'Chords only']] : []), ['text', 'Original text']];
+    const toggles = layouts.map(([layout, label]) => toggle(label, settings.layout === layout, (v) => {
+      settings.layout = v ? layout : 'formatted';
+      toggles.forEach((t, i) => t.setAttribute('aria-pressed', String(settings.layout === layouts[i][0])));
+      saveSettings();
+      draw();
+    }));
+    tools.append(...toggles);
   }
 
   // Keep the screen on while this song is open (auto-scroll does it anyway while running).
