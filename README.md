@@ -93,8 +93,9 @@ are kept, rewritten in the format above.
   of the pages, so the print is read by comparing it with the fonts the site
   uses. This happens on the device and works offline. Title, artist, chords,
   lyrics, tabs and strumming patterns (as `{strum: …}` lines) are taken; words
-  like *Ukulele* or *Chords* after the title are left out. The PDF is attached
-  to the song too, to compare with. Any other PDF is just attached.
+  like *Ukulele* or *Chords* after the title are left out. After reading,
+  the app asks whether to keep the PDF attached to the song, to compare with,
+  or to keep only the song. Any other PDF is always attached.
 
 To add another one, see `js/templates.js`.
 
