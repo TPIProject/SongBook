@@ -112,3 +112,7 @@ test('repeat counts survive the tap editor and are not words', () => {
   const t = setChord('   C    G\n|: la | li :| x4\n', 1, 8, 'Em');
   assert.equal(parseSong(t).items[0].bars[1].repeatCount, 4);
 });
+
+test('used chords are found next to bar signs', () => {
+  assert.deepEqual(usedChords('|:G |A9 :|x4\n|:A9|Bm7:|\n').sort(), ['A9', 'Bm7', 'G']);
+});

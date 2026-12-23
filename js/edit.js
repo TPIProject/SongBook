@@ -332,7 +332,7 @@ export function usedChords(text) {
   const { lines, kinds } = classifyLines(text);
   lines.forEach((l, i) => {
     if (kinds[i] !== 'chords') return;
-    for (const t of lineTokens(l)) {
+    for (const t of lineTokens(l.replace(/:?\|+:?/g, ' '))) {
       const name = t.text.replace(/^\((.*)\)$/, '$1');
       if (isChordToken(name)) count.set(name, (count.get(name) || 0) + 1);
     }
