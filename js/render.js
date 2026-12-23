@@ -84,6 +84,13 @@ export function renderChordLyric(chords, lyric) {
   return line;
 }
 
+// "x4" at the end of a repeat.
+function repeatCount(bar, cls) {
+  const s = el('span', cls, 'x' + bar.repeatCount);
+  s.title = `Play ${bar.repeatCount} times`;
+  return s;
+}
+
 function renderBar(bar) {
   const b = el('div', 'bar');
   if (bar.repeatStart) b.classList.add('repeat-start');
@@ -106,6 +113,7 @@ function renderBar(bar) {
     body.append(row);
   }
   b.append(body);
+  if (bar.repeatCount) b.append(repeatCount(bar, 'repeat-count'));
   return b;
 }
 
@@ -168,6 +176,7 @@ export function renderSong(song, opts = { bars: true }) {
       case 'bars': {
         if (opts.bars) {
           const row = el('div', item.withLyrics ? 'bars' : 'bars chords-only');
+          if (item.bars.some((b) => b.repeatCount)) row.classList.add('has-counts');
           for (const bar of item.bars) row.append(renderBar(bar));
           section.append(row);
         } else {
@@ -208,6 +217,10 @@ function chartBar(bar) {
   if (bar.ending) {
     b.classList.add('has-ending');
     b.append(el('span', 'chart-ending', bar.ending + '.'));
+  }
+  if (bar.repeatCount) {
+    b.classList.add('has-count');
+    b.append(repeatCount(bar, 'chart-count'));
   }
   if (bar.time) {
     const ts = el('span', 'timesig');

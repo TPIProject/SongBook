@@ -62,3 +62,8 @@ test('form letters are sections, chords in the same letters are not', () => {
   assert.deepEqual(labels('[A]\n| C |\nB:\n| D |\n[A2]\n| C |\nSection C\n| E |\nPart D:\n| E |'), ['A', 'B', 'A2', 'Section C', 'Part D']);
   assert.deepEqual(labels('A\nHello\nA  B\nthere\nPart of me'), []);
 });
+
+test('repeat counts reach the chart', () => {
+  const c = chart('[A]\n|: C | D :| x4\n');
+  assert.deepEqual(c.sections[0].bars.map((b) => b.repeatCount), [null, 4]);
+});
