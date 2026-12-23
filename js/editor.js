@@ -45,17 +45,19 @@ const TIMES = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '12/8'];
  * Draws the editor into `view`.
  * @param {object} o
  * @param {{text:string}} o.song
+ * @param {string[]} o.albums  album names to suggest
  * @param {(text:string)=>Promise<void>} o.onSave
  * @param {Function} o.modal  modal(title, build) from the app
  * @param {Function} o.toast
  * @param {{mode?:string, tap?:string}} o.prefs  remembered tab choices
  * @returns {{isDirty: () => boolean}}
  */
-export function showEditor(view, { song, onSave, modal, toast, prefs, isNew }) {
+export function showEditor(view, { song, albums = [], onSave, modal, toast, prefs, isNew }) {
   const start = splitHeader(song.text || '');
   const fields = { ...start.fields };
   if (!fields.title && song.title && !isNew) fields.title = song.title;
   if (!fields.artist && song.artist) fields.artist = song.artist;
+  if (!fields.album && song.album) fields.album = song.album;
   let body = start.body;
   const initial = joinHeader(start.fields, start.body);
   const undo = [];
@@ -107,7 +109,7 @@ export function showEditor(view, { song, onSave, modal, toast, prefs, isNew }) {
     const wrap = el('div', 'edit-text');
     const grid = el('div', 'field-grid');
     for (const [k, label] of FIELDS) {
-      const f = el('label', 'field' + (k === 'title' || k === 'artist' ? ' wide' : ''));
+      const f = el('label', 'field' + (['title', 'artist', 'album'].includes(k) ? ' wide' : ''));
       f.append(el('span', null, label));
       const input = el('input');
       input.value = fields[k] || '';
@@ -116,6 +118,18 @@ export function showEditor(view, { song, onSave, modal, toast, prefs, isNew }) {
       if (k === 'tempo') { input.placeholder = 'bpm'; input.inputMode = 'numeric'; }
       if (k === 'capo') input.inputMode = 'numeric';
       if (k === 'key') input.placeholder = 'G';
+      if (k === 'album' && albums.length) {
+        // Names already in the library, so one album is spelled the same everywhere.
+        const list = el('datalist');
+        list.id = 'album-names';
+        for (const name of albums) {
+          const o = el('option');
+          o.value = name;
+          list.append(o);
+        }
+        input.setAttribute('list', list.id);
+        f.append(list);
+      }
       input.oninput = () => { fields[k] = input.value; };
       f.append(input);
       grid.append(f);

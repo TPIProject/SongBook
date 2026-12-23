@@ -23,12 +23,18 @@ No build step and no dependencies: plain HTML, CSS and JavaScript modules.
 
 ## Library (step 2)
 
-- **Search** box on the library screen. It looks in titles, artists, tags and
-  lyrics (chords are left out). Upper/lower case, accents and ё/е don't matter.
+- **Search** box on the library screen. It looks in titles, artists, albums,
+  tags and lyrics (chords are left out). Upper/lower case, accents and ё/е don't matter.
   For a lyrics match the matching line is shown under the song.
 - **Tags**: on a song's page tap **+ Tag** to add one, **×** to remove it. Tap
   a tag above the library list to show only those songs. A `Tags: rock, slow`
   line in the file header adds tags on import.
+- **Last used** and **Last added** rows on top of the song list: the last 10
+  songs you opened and the last 10 you added. They hide while you search or filter.
+- **Album**: type it in the **Album** box when you edit a song (names already
+  used are suggested), or put an `Album: …` line in the file header. Pick an
+  album above the song list to show only its songs, or tap the album on a
+  song's page. Albums are told apart by name only, whoever the artist is.
 - **Sort** by title, artist or recently added.
 - **Artists** tab next to Songs: every artist with their number of songs. Tap
   one for a page with all their songs; the artist's name on a song's page opens
@@ -190,7 +196,7 @@ it like this:
 ## Editing in the app (step 4)
 
 - **New song** on the library screen, **Edit** on a song's page.
-- **Text** tab: boxes for title, artist, key, time, tempo and capo, and the
+- **Text** tab: boxes for title, artist, album, key, time, tempo and capo, and the
   song text below in a fixed-width font so chords line up. Buttons insert a
   section label, a bar line `|`, a time change or a tab block.
 - **Chords & bars** tab, for lyrics you already have:
